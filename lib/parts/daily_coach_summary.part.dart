@@ -7,7 +7,7 @@ extension _DailyCoachSummaryPart on _MaBelleSemaineAppState {
   List<ActivityLog> _currentWeekLogs() {
     final start = _startOfCurrentWeek();
     final end = _addDays(start, 7);
-    return logs.where((log) => !log.date.isBefore(start) && log.date.isBefore(end)).toList();
+    return _analysisLogs.where((log) => !log.date.isBefore(start) && log.date.isBefore(end)).toList();
   }
 
   String _todayDateKey() {
@@ -47,12 +47,12 @@ extension _DailyCoachSummaryPart on _MaBelleSemaineAppState {
   }
 
   bool _todayIsCompleted() {
-    final items = actionableItemsForDay(today);
+    final items = _analysisItemsForDay(today);
     return items.isNotEmpty && items.every((item) => item.done);
   }
 
   void _upsertTodayDailySummary({String? moodEmoji, bool persist = true}) {
-    final items = actionableItemsForDay(today);
+    final items = _analysisItemsForDay(today);
     if (items.isEmpty || !items.every((item) => item.done)) return;
     final doneItems = items.where((item) => item.done).toList();
     final planned = items.fold<int>(0, (sum, item) => sum + max(0, item.duration));
@@ -117,7 +117,7 @@ extension _DailyCoachSummaryPart on _MaBelleSemaineAppState {
 
   String _coachWeeklySummary() {
     final weekLogs = _currentWeekLogs();
-    final trackedUntilToday = plan.where((p) => p.activityId != null && p.day <= today && !_isDateRangePlanItem(p)).toList();
+    final trackedUntilToday = plan.where((p) => p.activityId != null && p.day <= today && !_isDateRangePlanItem(p) && !_isNutritionAnalysisItem(p)).toList();
     final completed = trackedUntilToday.where((p) => p.done).length;
     final planned = trackedUntilToday.length;
     final completion = planned == 0 ? 0.0 : completed / planned;
@@ -128,7 +128,7 @@ extension _DailyCoachSummaryPart on _MaBelleSemaineAppState {
       final start = _startOfCurrentWeek();
       return !m.date.isBefore(start) && m.date.isBefore(_addDays(start, 7));
     }).length;
-    final manualAdded = plan.where((p) => p.userAdded && p.manualPlacement && p.activityId != null && p.day >= today).length;
+    final manualAdded = plan.where((p) => p.userAdded && p.manualPlacement && p.activityId != null && p.day >= today && !_isNutritionAnalysisItem(p)).length;
     final manualRemoved = _manualDayRemovals.values.fold<int>(0, (sum, days) => sum + days.values.fold<int>(0, (s, c) => s + c));
     final parts = <String>[];
     if (planned == 0) {

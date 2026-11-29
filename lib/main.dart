@@ -69,6 +69,7 @@ part 'parts/daily_contract.part.dart';
 part 'parts/life_review.part.dart';
 part 'parts/week_rollover.part.dart';
 part 'parts/nutrition_pnns.part.dart';
+part 'parts/analysis_scope.part.dart';
 
 void main() {
   if (kIsWeb) _installMascotBrowserIcon();
@@ -85,8 +86,8 @@ class MaBelleSemaineApp extends StatefulWidget {
 
 
 class _MaBelleSemaineAppState extends State<MaBelleSemaineApp> with WidgetsBindingObserver {
-  static const version = 'V12.36.0';
-  static const buildVersion = '12.36.0+96';
+  static const version = 'V12.37.0';
+  static const buildVersion = '12.37.0+97';
 
   static const List<String> morningThoughts = [
     'Une belle journée n’a pas besoin d’être remplie pour être réussie.',
@@ -244,6 +245,9 @@ class _MaBelleSemaineAppState extends State<MaBelleSemaineApp> with WidgetsBindi
   double _weightStartKg = 95.6;
   double _weightTargetKg = 90.0;
   DateTime? _weightTargetDate = DateTime(2027, 3, 1);
+  bool _homeHideDone = false; // V12.37.0 — masque les activités réalisées du jour pour mettre en avant le reste à faire
+  _NutritionScope? _nutritionScopeCache; // aliments tenus à part des analyses (mémorisé)
+  String _nutritionScopeKey = '';
   bool _homeShowWeight = false; // V12.31.0 — tendance du poids sur l'accueil (désactivée par défaut)
   // V12.32.0 — contrat du matin et bilan hebdomadaire de vie
   final List<DailyContract> _dailyContracts = <DailyContract>[];

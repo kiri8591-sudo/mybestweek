@@ -50,7 +50,7 @@ extension _HomeCoachDashboardPart on _MaBelleSemaineAppState {
     if (target.isBefore(weekStart) || !target.isBefore(_addDays(weekStart, 7))) return <PlanItem>[];
     final dayIndex = target.weekday - 1;
     return plan.where((item) {
-      if (item.day != dayIndex || item.optional || _isDateRangePlanItem(item)) return false;
+      if (item.day != dayIndex || item.optional || _isDateRangePlanItem(item) || _isNutritionAnalysisItem(item)) return false;
       if (item.activityId == null && !item.userAdded) return false;
       return !_coachHasRealization(item, sourceLogs);
     }).toList();
@@ -58,7 +58,7 @@ extension _HomeCoachDashboardPart on _MaBelleSemaineAppState {
 
   _HomeCoachSnapshot _coachSnapshotForDate(DateTime date) {
     final target = _coachDateOnly(date);
-    final dayLogs = logs.where((log) => _coachDateOnly(log.date) == target).toList()
+    final dayLogs = _analysisLogs.where((log) => _coachDateOnly(log.date) == target).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
     return _HomeCoachSnapshot(
       logs: dayLogs,
@@ -71,7 +71,7 @@ extension _HomeCoachDashboardPart on _MaBelleSemaineAppState {
     final start = _startOfCurrentWeek();
     final now = DateTime.now();
     final endExclusive = _addDays(_coachDateOnly(now), 1);
-    final weekLogs = logs.where((log) {
+    final weekLogs = _analysisLogs.where((log) {
       final date = _coachDateOnly(log.date);
       return !date.isBefore(start) && date.isBefore(endExclusive);
     }).toList()
@@ -82,7 +82,7 @@ extension _HomeCoachDashboardPart on _MaBelleSemaineAppState {
     final pending = <PlanItem>[];
     for (var day = 0; day < today; day++) {
       for (final item in plan.where((entry) => entry.day == day)) {
-        if (item.optional || _isDateRangePlanItem(item)) continue;
+        if (item.optional || _isDateRangePlanItem(item) || _isNutritionAnalysisItem(item)) continue;
         if (item.activityId == null && !item.userAdded) continue;
         if (!_coachHasRealization(item, weekLogs)) pending.add(item);
       }
@@ -118,7 +118,7 @@ extension _HomeCoachDashboardPart on _MaBelleSemaineAppState {
   }
 
   PlanItem? _coachNextAction() {
-    final remaining = actionableItemsForDay(today).where((item) => !item.done).toList();
+    final remaining = _analysisItemsForDay(today).where((item) => !item.done).toList();
     if (remaining.isEmpty) return null;
     for (final item in remaining) {
       if (item.activityId != null && _isDailyPriorityActivityId(item.activityId)) return item;

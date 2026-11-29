@@ -191,7 +191,7 @@ extension _CoachRemobilizationPart on _MaBelleSemaineAppState {
 
     for (final goal in _realizationGoals) {
       final activity = findActivity(goal.activityId);
-      if (activity == null || activity.isFrozen) continue;
+      if (activity == null || activity.isFrozen || _isNutritionInAnalysis(activity)) continue;
 
       final currentStart = _goalPeriodStart(goal, now);
       final currentCount = _goalProgress(goal, _clockNow);

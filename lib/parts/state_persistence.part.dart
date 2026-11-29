@@ -261,6 +261,7 @@ extension _StatePersistence on _MaBelleSemaineAppState {
       'weightTargetKg': _weightTargetKg,
       'weightTargetDate': _weightTargetDate?.toIso8601String(),
       'homeShowWeight': _homeShowWeight,
+      'homeHideDone': _homeHideDone,
       'dailyContracts': [for (final c in _dailyContracts) c.toJson()],
       'contractSkippedDateKey': _contractSkippedDateKey,
       'lifeReviews': [for (final r in _lifeReviews) r.toJson()],
@@ -689,6 +690,7 @@ extension _StatePersistence on _MaBelleSemaineAppState {
         final weightDateRaw = _asString(root['weightTargetDate']);
         _weightTargetDate = weightDateRaw == null ? DateTime(2027, 3, 1) : DateTime.tryParse(weightDateRaw);
         _homeShowWeight = _asBool(root['homeShowWeight'], false);
+        _homeHideDone = _asBool(root['homeHideDone'], false);
         _dailyContracts.clear();
         if (root['dailyContracts'] is List) {
           for (final raw in root['dailyContracts'] as List) {
@@ -964,6 +966,7 @@ extension _StatePersistence on _MaBelleSemaineAppState {
       _weightTargetKg = 90.0;
       _weightTargetDate = null;
       _homeShowWeight = false;
+      _homeHideDone = false;
       _dailyContracts.clear();
       _contractSkippedDateKey = '';
       _lifeReviews.clear();

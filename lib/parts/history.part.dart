@@ -8,6 +8,7 @@ class _HistorySheet extends StatefulWidget {
   final List<Activity> activities;
   final List<RealizationGoal> goals;
   final List<String> dayNames;
+  final Set<String> nutritionActivityIds; // aliments tenus à part des statistiques
   final VoidCallback onOpenGenerationCriteria;
   final Future<void> Function(ActivityLog log) onEditLog;
   final Future<void> Function() onAddLog;
@@ -20,6 +21,7 @@ class _HistorySheet extends StatefulWidget {
     required this.activities,
     required this.goals,
     required this.dayNames,
+    this.nutritionActivityIds = const <String>{},
     required this.onOpenGenerationCriteria,
     required this.onEditLog,
     required this.onAddLog,
@@ -850,9 +852,11 @@ class _HistorySheetState extends State<_HistorySheet> {
   }
 
   void _openStats() {
+    // La nutrition se suit et s'analyse à part : elle n'entre pas dans les statistiques des activités.
+    final scoped = _withoutNutrition(widget.logs, widget.activities, widget.goals, extraIds: widget.nutritionActivityIds);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => _StatsOverviewPage(logs: widget.logs, activities: widget.activities, goals: widget.goals, onEditLog: widget.onEditLog, onAddForActivity: widget.onAddForActivity, onRecreate: widget.onRecreate, onRelink: widget.onRelink),
+        builder: (_) => _StatsOverviewPage(logs: scoped.logs, activities: scoped.activities, goals: scoped.goals, onEditLog: widget.onEditLog, onAddForActivity: widget.onAddForActivity, onRecreate: widget.onRecreate, onRelink: widget.onRelink),
       ),
     );
   }

@@ -34,7 +34,7 @@ extension _AppCoreHelpersPart on _MaBelleSemaineAppState {
                 ? 2 // soirée
                 : 3; // nuit
 
-    final remaining = actionableItemsForDay(day).where((item) => !item.done).toList();
+    final remaining = _analysisItemsForDay(day).where((item) => !item.done).toList();
     final remainingActivities = remaining
         .map((item) => item.activityId == null ? null : findActivity(item.activityId!))
         .whereType<Activity>()

@@ -123,7 +123,7 @@ extension _DailyContractPart on _MaBelleSemaineAppState {
     final seen = <String>{};
     final todayKey = _contractKey(_clockNow);
     void add(Activity? a, String reason) {
-      if (a == null || a.isFrozen || a.isDateRange || _isNutritionActivity(a)) return;
+      if (a == null || a.isFrozen || a.isDateRange || _isNutritionInAnalysis(a)) return;
       if (_activityDoneOn(a.id, a.name, todayKey)) return;
       if (!seen.add(a.id)) return;
       result.add(_ContractCandidate(a, reason));

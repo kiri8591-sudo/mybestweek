@@ -115,7 +115,7 @@ extension _HomePlanningPart on _MaBelleSemaineAppState {
   }
 
   String _todayFocus() {
-    final todayItems = actionableItemsForDay(today);
+    final todayItems = _analysisItemsForDay(today);
     final remaining = todayItems.where((item) => !item.done).toList();
     final done = todayItems.length - remaining.length;
     final remainingActivities = remaining
@@ -240,7 +240,7 @@ extension _HomePlanningPart on _MaBelleSemaineAppState {
   }
 
   String _todayFocusReason() {
-    final todayItems = actionableItemsForDay(today);
+    final todayItems = _analysisItemsForDay(today);
     final remaining = todayItems.where((item) => !item.done).toList();
     final done = todayItems.length - remaining.length;
     if (todayItems.isNotEmpty && remaining.isEmpty) {

@@ -404,7 +404,7 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
   }
 
   PlanItem? _homeCoachMission() {
-    final remaining = actionableItemsForDay(today).where((item) => !item.done).toList();
+    final remaining = _analysisItemsForDay(today).where((item) => !item.done).toList();
     if (remaining.isEmpty) return null;
     remaining.sort((a, b) {
       final dailyA = _isDailyPriorityActivityId(a.activityId) ? 0 : 1;
@@ -638,7 +638,7 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
       final activity = findActivity(item.activityId!);
       return activity == null || !_isSportActivity(activity);
     }).toList();
-    final todayActionItems = todayItems.where((x) => !_isDateRangePlanItem(x)).toList();
+    final todayActionItems = todayItems.where((x) => !_isDateRangePlanItem(x) && !_isNutritionAnalysisItem(x)).toList();
     final todayCompleted = todayActionItems.isNotEmpty && todayActionItems.every((x) => x.done);
     final todayDone = todayActionItems.where((x) => x.done).length;
     final homeMission = _homeCoachMission();
@@ -699,7 +699,12 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
       // V12.33.0 — l'état d'ouverture est propre à chaque jour : une ouverture manuelle d'hier ou d'un
       // précédent passage à « tout réalisé » ne bloque plus le repli. Un créneau peut aussi être replié
       // à la main à tout moment.
-      final collapsed = _homePeriodCollapsed(period, allDone);
+      // V12.37.0 — « Masquer les réalisées » : seules les activités restantes restent visibles ; un créneau
+      // entièrement réalisé se réduit à son en-tête.
+      final hideDone = _homeHideDone;
+      final visibleItems = hideDone ? periodItems.where((item) => !(item.activityId != null && item.done)).toList() : periodItems;
+      final manuallyCollapsed = _homePeriodCollapsed(period, allDone);
+      final collapsed = (hideDone && allDone) || manuallyCollapsed;
       final doneInPeriod = trackedPeriodItems.where((item) => item.done).length;
 
       return Padding(
@@ -720,7 +725,7 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 InkWell(
                   borderRadius: BorderRadius.circular(AppRadius.m),
-                  onTap: () => setState(() => _toggleHomePeriod(period, collapsed: collapsed, allDone: allDone)),
+                  onTap: (hideDone && allDone) ? null : () => setState(() => _toggleHomePeriod(period, collapsed: collapsed, allDone: allDone)),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(children: [
@@ -731,11 +736,11 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
                         const SizedBox(width: 7),
                         Text('✓', style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w700, color: _colors.accentIcon),),
                         const Spacer(),
-                        _uiIcon(collapsed ? 'chevronDown' : 'chevronUp', collapsed ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_up_rounded, size: 18, color: _colors.textMuted),
+                        if (!hideDone) _uiIcon(collapsed ? 'chevronDown' : 'chevronUp', collapsed ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_up_rounded, size: 18, color: _colors.textMuted),
                       ] else ...[
                         const SizedBox(width: 9),
                         Expanded(child: Divider(height: 1, thickness: .8, color: _colors.borderTint)),
-                        if (collapsed && trackedPeriodItems.isNotEmpty) ...[
+                        if ((collapsed || hideDone) && trackedPeriodItems.isNotEmpty) ...[
                           const SizedBox(width: 7),
                           Text('$doneInPeriod/${trackedPeriodItems.length}', style: TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w700, color: _colors.textMuted)),
                         ],
@@ -761,7 +766,7 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
                       ),
                     )
                   else
-                    ...periodItems.map((item) => planRow(
+                    ...visibleItems.map((item) => planRow(
                           item,
                           highlightMission: homeMission?.id == item.id,
                           showPastQuickActions: true,
@@ -1047,8 +1052,20 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
                     ),
                     if (todayActionItems.isNotEmpty) ...[
                       const SizedBox(width: 6),
-                      pill('$todayDone/${todayActionItems.length}', bg: _colors.card),
+                      pill(_homeHideDone ? '${todayActionItems.length - todayDone} à faire' : '$todayDone/${todayActionItems.length}', bg: _colors.card),
                     ],
+                    if (todayDone > 0 || _homeHideDone)
+                      IconButton(
+                        tooltip: _homeHideDone ? 'Afficher les réalisées' : 'Masquer les réalisées',
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                        onPressed: () {
+                          setState(() => _homeHideDone = !_homeHideDone);
+                          _queueLocalStatePersist();
+                        },
+                        icon: Icon(_homeHideDone ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 20, color: _colors.textMuted),
+                      ),
                     const SizedBox(width: 2),
                     IconButton(
                       tooltip: 'Challenge · Mes priorités',
@@ -1382,7 +1399,7 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
   }
 
   Widget buildWeek() {
-    final trackable = plan.where((p) => p.activityId != null && !_isDateRangePlanItem(p)).toList();
+    final trackable = plan.where((p) => p.activityId != null && !_isDateRangePlanItem(p) && !_isNutritionAnalysisItem(p)).toList();
     final totalMinutes = trackable.fold<int>(0, (sum, p) => sum + p.duration);
     final weekCompleted = trackable.where((p) => p.done).length;
     final weekProgress = trackable.isEmpty ? 0.0 : weekCompleted / trackable.length;
@@ -1493,7 +1510,7 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
                 itemBuilder: (context, day) {
                   final isSelected = day == selectedDay;
                   final isToday = day == today;
-                  final dayItems = actionableItemsForDay(day);
+                  final dayItems = _analysisItemsForDay(day);
                   final done = dayItems.where((item) => item.done).length;
                   return GestureDetector(
                     onTap: () => setState(() => _weekSelectedDay = day),

@@ -158,8 +158,9 @@ extension _LifeReviewPart on _MaBelleSemaineAppState {
     final prevEnd = _addDays(prevMonday, spanDays);
     bool inRange(DateTime d, DateTime a, DateTime b) => !d.isBefore(a) && d.isBefore(b);
 
-    final weekLogs = logs.where((l) => _logIsRealised(l) && inRange(l.date, monday, end)).toList();
-    final prevLogs = logs.where((l) => _logIsRealised(l) && inRange(l.date, prevMonday, prevEnd)).toList();
+    final analysisLogs = _analysisLogs;
+    final weekLogs = analysisLogs.where((l) => _logIsRealised(l) && inRange(l.date, monday, end)).toList();
+    final prevLogs = analysisLogs.where((l) => _logIsRealised(l) && inRange(l.date, prevMonday, prevEnd)).toList();
     int dayCount(List<ActivityLog> list) => list.map((l) => _contractKey(l.date)).toSet().length;
     final activeDays = dayCount(weekLogs);
     final prevActiveDays = dayCount(prevLogs);
@@ -175,7 +176,7 @@ extension _LifeReviewPart on _MaBelleSemaineAppState {
     // ----- objectifs -----
     var goalsReached = 0;
     var goalsTotal = 0;
-    for (final g in _realizationGoals) {
+    for (final g in _analysisGoals) {
       final activity = findActivity(g.activityId);
       if (activity == null || activity.isFrozen) continue;
       if (g.cadence == 'semaine') {
@@ -222,6 +223,8 @@ extension _LifeReviewPart on _MaBelleSemaineAppState {
     final postponedNames = <String, String>{};
     for (final m in activityMoveLogs) {
       if (!inRange(m.date, monday, end) || !_isPostponementMove(m)) continue;
+      final nutritionScope = _analysisNutritionScope();
+      if ((m.activityId != null && nutritionScope.ids.contains(m.activityId)) || nutritionScope.names.contains(m.activityName.trim().toLowerCase())) continue;
       final key = m.activityId ?? 'title:${m.activityName.trim().toLowerCase()}';
       postponed[key] = (postponed[key] ?? 0) + 1;
       postponedNames[key] = m.activityName;
@@ -260,14 +263,11 @@ extension _LifeReviewPart on _MaBelleSemaineAppState {
         final held = days.where((d) => d.state == _NutDayState.held).length;
         final off = days.where((d) => d.state == _NutDayState.off).length;
         form.add('Nutrition : $held/$evaluated ${_nutPlural(evaluated, 'jour tenu', 'jours tenus')}${off > 0 ? ' · $off hors cadre' : ''}');
-        if (off >= 2) struggles.add('Nutrition : $off jours hors cadre');
       }
     }
     final pnns = _pnnsWeek(monday, spanDays);
     if (pnns.total > 0) {
       form.add('Repères PNNS : ${pnns.met}/${pnns.total} tenus');
-      final worst = pnns.rows.where((r) => r.status == _PnnsStatus.missing || r.status == _PnnsStatus.over).toList();
-      if (worst.isNotEmpty) struggles.add('PNNS : ${worst.first.ref.label} à améliorer (${worst.first.detail.toLowerCase()})');
     }
     if (veryGood + good + difficult > 0) {
       form.add('Ressenti : $veryGood « Très bien » · $good « Bien » · $difficult « Difficile »');
@@ -280,7 +280,7 @@ extension _LifeReviewPart on _MaBelleSemaineAppState {
     final candidates = <_ContractCandidate>[];
     final seen = <String>{};
     void addCandidate(Activity? a, String reason) {
-      if (a == null || a.isFrozen || a.isDateRange || _isNutritionActivity(a) || !seen.add(a.id)) return;
+      if (a == null || a.isFrozen || a.isDateRange || _isNutritionInAnalysis(a) || !seen.add(a.id)) return;
       candidates.add(_ContractCandidate(a, reason));
     }
 

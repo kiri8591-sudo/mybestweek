@@ -10,34 +10,9 @@ extension _NutritionHomePart on _MaBelleSemaineAppState {
       .trim()
       .toLowerCase();
 
-  bool _isNutritionCategory(String? value) {
-    final key = _nutritionCategoryKey(value);
-    return key == 'alimentation' || key.contains('nutrition');
-  }
+  bool _isNutritionCategory(String? value) => _nutritionCategoryLabel(value);
 
-  bool _isNutritionActivity(Activity activity) {
-    if (_isNutritionCategory(activity.category)) return true;
-
-    // Compatibilité avec les anciennes fiches rangées dans une catégorie
-    // générique : leur nom ou leur icône Nutrition reste reconnaissable.
-    final name = activity.name.trim().toLowerCase();
-    final nutritionName = RegExp(
-      r'poisson|saumon|thon|sardine|truite|l[ée]gumineuse|lentille|haricot|pois.?chiche|f[eè]ve|carnet.?calorique|journal.?alimentaire|noter.*repas|pes[eé]e|fromage|brocoli|carotte',
-    ).hasMatch(name);
-    final icon = activity.emoji.trim().toLowerCase();
-    final nutritionIcon = <String>{
-      'pack://balanced_meal',
-      'pack://carrot',
-      'pack://broccoli',
-      'pack://fish',
-      'pack://beans',
-      'pack://apple',
-      'pack://cheese',
-      'pack://water_glass',
-      'pack://scale',
-    }.contains(icon);
-    return nutritionName || nutritionIcon;
-  }
+  bool _isNutritionActivity(Activity activity) => _isNutritionActivityRecord(activity);
 
   bool _isNutritionPlanItem(PlanItem item) {
     // Le customCategory reste prioritaire pour les anciennes entrées créées

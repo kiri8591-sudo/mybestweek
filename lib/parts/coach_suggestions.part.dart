@@ -37,7 +37,7 @@ extension _CoachSuggestionsPart on _MaBelleSemaineAppState {
     final now = DateTime.now();
 
     for (final a in activities) {
-      if (a.isFrozen || a.isSportProgram || a.isDateRange) continue;
+      if (a.isFrozen || a.isSportProgram || a.isDateRange || _isNutritionInAnalysis(a)) continue;
       final timeTracked = !a.countOnly;
 
       // 0) Suivi en répétitions : dernière réalisation et objectif.
@@ -130,7 +130,7 @@ extension _CoachSuggestionsPart on _MaBelleSemaineAppState {
     final loads = <int, int>{};
     final counts = <int, int>{};
     for (var d = today; d < 7; d++) {
-      final items = actionableItemsForDay(d).where((p) => !p.done).toList();
+      final items = _analysisItemsForDay(d).where((p) => !p.done).toList();
       loads[d] = items.fold<int>(0, (s, p) => s + p.duration);
       counts[d] = items.length;
     }

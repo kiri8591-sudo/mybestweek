@@ -57,7 +57,7 @@ extension _HomeCoachMotivation on _MaBelleSemaineAppState {
 
   String _coachPick(List<String> variants, int salt) => variants[(_dayKey(DateTime.now()) + salt * 7) % variants.length];
 
-  Set<int> _coachActiveDayKeys() => {for (final l in logs) if (l.realisedMinutes > 0) _dayKey(l.date)};
+  Set<int> _coachActiveDayKeys() => {for (final l in _analysisLogs) if (l.realisedMinutes > 0) _dayKey(l.date)};
 
   /// Série tolérante : on peut manquer un jour, à condition que deux jours manqués soient séparés d'au moins 7 jours.
   int _coachTolerantStreak(Set<int> active, DateTime end, DateTime first) {
@@ -81,11 +81,12 @@ extension _HomeCoachMotivation on _MaBelleSemaineAppState {
     final today0 = _coachDateOnly(DateTime.now());
     var minutes = 0;
     var dates = 0;
-    for (final l in logs) {
+    final scopedLogs = _analysisLogs;
+    for (final l in scopedLogs) {
       minutes += l.realisedMinutes;
       dates += l.date.day + l.date.month * 31;
     }
-    final key = '${logs.length}|${_dayKey(today0)}|$minutes|$dates';
+    final key = '${scopedLogs.length}|${_dayKey(today0)}|$minutes|$dates';
     final memo = _coachStreakMemo;
     if (memo != null && key == _coachStreakMemoKey) return memo;
 
@@ -93,7 +94,7 @@ extension _HomeCoachMotivation on _MaBelleSemaineAppState {
     ({int now, int best, bool todayActive}) result = (now: 0, best: 0, todayActive: false);
     if (active.isNotEmpty) {
       DateTime? first;
-      for (final l in logs) {
+      for (final l in scopedLogs) {
         if (l.realisedMinutes <= 0) continue;
         final d = _coachDateOnly(l.date);
         if (first == null || d.isBefore(first)) first = d;
@@ -133,7 +134,7 @@ extension _HomeCoachMotivation on _MaBelleSemaineAppState {
 
     int minutes(DateTime from) {
       final end = _addDays(from, span + 1);
-      return _timeMinutesOf(logs.where((l) => l.realisedMinutes > 0 && !l.date.isBefore(from) && l.date.isBefore(end)));
+      return _timeMinutesOf(_analysisLogs.where((l) => l.realisedMinutes > 0 && !l.date.isBefore(from) && l.date.isBefore(end)));
     }
 
     return (thisDays: days(monday), lastDays: days(lastMonday), thisMin: minutes(monday), lastMin: minutes(lastMonday));
@@ -197,7 +198,7 @@ extension _HomeCoachMotivation on _MaBelleSemaineAppState {
 
   List<_CoachProgress> _coachProgressItems() {
     final items = <_CoachProgress>[];
-    for (final g in _realizationGoals) {
+    for (final g in _analysisGoals) {
       final a = findActivity(g.activityId);
       if (a == null) continue;
       final doneCount = _goalProgress(g);
@@ -332,7 +333,7 @@ extension _HomeCoachMotivation on _MaBelleSemaineAppState {
   // ----- bilan du soir ------------------------------------------------------
 
   void _saveEveningMood(String emoji) {
-    final items = actionableItemsForDay(today);
+    final items = _analysisItemsForDay(today);
     final done = items.where((i) => i.done).toList();
     final planned = items.fold<int>(0, (s, i) => s + max(0, i.duration));
     final realised = done.fold<int>(0, (s, i) => s + max(0, i.realisedMinutes ?? i.duration));
@@ -494,7 +495,7 @@ extension _HomeCoachMotivation on _MaBelleSemaineAppState {
     final streak = _coachStreakInfo();
     final trend = _coachWeekTrend();
     final today0 = _coachDateOnly(DateTime.now());
-    final items = actionableItemsForDay(today).where((p) => !p.optional).toList();
+    final items = _analysisItemsForDay(today).where((p) => !p.optional).toList();
     final doneToday = items.where((p) => p.done).length;
     final remaining = items.where((p) => !p.done).toList();
     final minutesLeft = remaining.where((p) => !_isDateRangePlanItem(p) && !_itemIsCount(p)).fold<int>(0, (s, p) => s + p.duration);
@@ -502,7 +503,7 @@ extension _HomeCoachMotivation on _MaBelleSemaineAppState {
     final view = (_homeCoachView == 'week' || _homeCoachView == 'yesterday') ? _homeCoachView : 'today';
     final diffDays = trend.thisDays - trend.lastDays;
     final expanded = _homeCoachExpanded;
-    final hadRecent = streak.now > 0 || logs.any((l) => l.realisedMinutes > 0 && _daysBetween(l.date, today0) <= 3);
+    final hadRecent = streak.now > 0 || _analysisLogs.any((l) => l.realisedMinutes > 0 && _daysBetween(l.date, today0) <= 3);
     final summaryLine = [
       'Série ${streak.now} j',
       '$doneToday/${items.length} aujourd’hui',

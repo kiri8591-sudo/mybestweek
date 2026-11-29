@@ -128,6 +128,8 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
       final isTitleKey = key.startsWith('title:');
       final activity = isTitleKey ? null : findActivity(key);
       if (!isTitleKey && (activity == null || activity.isFrozen)) return;
+      if (activity != null && _isNutritionInAnalysis(activity)) return;
+      if (isTitleKey && _analysisNutritionScope().names.contains(key.substring(6))) return;
       final name = (activity?.name ?? moves.first.activityName).trim().toLowerCase();
       DateTime? lastDone;
       for (final log in logs) {
@@ -362,7 +364,7 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
     final now = _clockNow;
     var total = 0;
     var onTrack = 0;
-    for (final g in _realizationGoals) {
+    for (final g in _analysisGoals) {
       final activity = findActivity(g.activityId);
       if (activity == null || activity.isFrozen) continue;
       total++;
@@ -372,15 +374,6 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
       chips.add(_ProgressChip(Icons.flag_outlined, 'Objectifs', '$onTrack/$total', 'en bonne voie', () => setState(() => tab = 3)));
     }
 
-    final engine = _balanceNutritionEngine();
-    if (engine != null) {
-      final week = engine.weekDays();
-      final evaluated = week.where((d) => d.evaluated).length;
-      if (evaluated > 0) {
-        final held = week.where((d) => d.state == _NutDayState.held).length;
-        chips.add(_ProgressChip(Icons.restaurant_outlined, 'Nutrition', '$held/$evaluated', 'jours tenus', _openNutritionWeeklyAnalysis));
-      }
-    }
     if (_homeShowWeight) chips.add(_weightProgressChip());
     return chips;
   }
@@ -437,11 +430,10 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
     final streak = _coachStreakInfo();
     final trend = _coachWeekTrend();
     final now = _clockNow;
-    final todayItems = actionableItemsForDay(today).where((p) => !p.optional && !_isDateRangePlanItem(p)).toList();
+    final todayItems = _analysisItemsForDay(today).where((p) => !p.optional && !_isDateRangePlanItem(p)).toList();
     final doneToday = todayItems.where((p) => p.done).length;
     final overdue = todayItems.where((p) => !p.done && !_isNutritionPlanItem(p) && _homePeriodIsPast(p.period)).toList()
       ..sort((a, b) => _homePeriodRank(a.period).compareTo(_homePeriodRank(b.period)));
-    final engine = _balanceNutritionEngine();
 
     // ----- ce qui va bien -----
     for (final r in remobilization) {
@@ -471,9 +463,6 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
     }
     if (trend.thisDays >= 2 && trend.thisDays > trend.lastDays) {
       plus.add(_BalanceLine(Icons.calendar_month_outlined, '${trend.thisDays} jours actifs cette semaine (${trend.lastDays} la semaine dernière)'));
-    }
-    if (engine != null && engine.heldStreak >= 2) {
-      plus.add(_BalanceLine(Icons.restaurant_outlined, 'Nutrition : ${engine.heldStreak} jours tenus d’affilée'));
     }
     if (doneToday > 0 && todayItems.isNotEmpty) {
       plus.add(_BalanceLine(Icons.check_circle_outline_rounded, '$doneToday/${todayItems.length} fait aujourd’hui'));
@@ -523,25 +512,6 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
           continue;
       }
       minus.add(_BalanceLine(Icons.error_outline_rounded, text));
-    }
-    if (engine != null) {
-      final y = engine.dayFor(DateTime(now.year, now.month, now.day - 1));
-      String? nutritionLine;
-      if (y.state == _NutDayState.off) {
-        nutritionLine = 'Nutrition : écart hier (${_nutJoinNames(y.exceeded)})';
-      } else {
-        for (final b in engine.weeklyBudgets()) {
-          if (b.kind == _NutBudgetKind.capOver) {
-            nutritionLine = '${b.activity.name} : plafond de la semaine dépassé';
-            break;
-          }
-          if (b.kind == _NutBudgetKind.unreachable) {
-            nutritionLine = '${b.activity.name} : minimum de la semaine hors d’atteinte';
-            break;
-          }
-        }
-      }
-      if (nutritionLine != null) minus.add(_BalanceLine(Icons.restaurant_outlined, nutritionLine));
     }
 
     // ----- une seule action maintenant -----
@@ -599,17 +569,8 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
           onSecondary: canRamp ? () => _openCoachRemobilization(r) : null,
         );
       } else {
-        final focus = engine?.focus();
         final next = _coachNextAction();
-        if (focus?.activity != null && next == null) {
-          final activity = focus!.activity!;
-          action = _BalanceAction(
-            title: focus.text,
-            detail: 'Coach Nutrition',
-            primaryLabel: 'Cocher',
-            onPrimary: () => _setNutritionActivityDoneForDay(activity, today, true),
-          );
-        } else if (next != null) {
+        if (next != null) {
           action = _BalanceAction(
             title: 'Prochaine action : ${_coachPendingTitle(next)}',
             detail: _itemIsCount(next) ? 'Une coche suffit.' : '${_minutesLabel(next.duration)} · ${next.period.toLowerCase()}',

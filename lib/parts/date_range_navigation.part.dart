@@ -136,12 +136,18 @@ extension _DateRangeNavigationPart on _MaBelleSemaineAppState {
   void openWeeklyReview() {
     _navigatorKey.currentState?.push(
       MaterialPageRoute(builder: (_) => _WeeklyReviewPage(
-        plan: plan,
-        // Le Bilan 4 semaines doit recevoir l'historique complet.
+        // La nutrition reste à part : ni ses moments, ni son journal, ni ses déplacements ne figurent dans ce bilan.
+        plan: [for (final p in plan) if (!_isNutritionAnalysisItem(p)) p],
+        // Le Bilan 4 semaines doit recevoir l'historique complet des activités.
         // La page filtre elle-même chaque semaine pour ses indicateurs.
-        logs: logs,
-        moveLogs: activityMoveLogs,
-        activities: activities,
+        logs: _analysisLogs,
+        moveLogs: [
+          for (final m in activityMoveLogs)
+            if (!((m.activityId != null && _analysisNutritionScope().ids.contains(m.activityId)) ||
+                _analysisNutritionScope().names.contains(m.activityName.trim().toLowerCase())))
+              m
+        ],
+        activities: [for (final a in activities) if (!_isNutritionInAnalysis(a)) a],
         weeklyNote: weeklyNotes[_reviewKey(_reviewMonday(_clockNow))] ?? '',
         onSaveNote: (value) {
           final key = _reviewKey(_reviewMonday(_clockNow));
@@ -184,7 +190,7 @@ extension _DateRangeNavigationPart on _MaBelleSemaineAppState {
       context: _navigatorKey.currentContext!,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (sheetContext) => _HistorySheet(logs: logs, activities: activities, goals: _realizationGoals, dayNames: dayNames, onOpenGenerationCriteria: openGenerationCriteria, onEditLog: editHistoryLogMinutes, onAddLog: addHistoryLog, onAddForActivity: addHistoryLogFor, onRecreate: recreateDeletedActivity, onRelink: relinkDeletedActivity),
+      builder: (sheetContext) => _HistorySheet(logs: logs, activities: activities, goals: _realizationGoals, nutritionActivityIds: _analysisNutritionScope().ids, dayNames: dayNames, onOpenGenerationCriteria: openGenerationCriteria, onEditLog: editHistoryLogMinutes, onAddLog: addHistoryLog, onAddForActivity: addHistoryLogFor, onRecreate: recreateDeletedActivity, onRelink: relinkDeletedActivity),
     );
   }
 
