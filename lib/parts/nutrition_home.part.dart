@@ -278,14 +278,14 @@ extension _NutritionHomePart on _MaBelleSemaineAppState {
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 2, 4, 5),
                 child: Text(
-                  'Une ligne par habitude · coche le jour où tu l’as réalisée.',
+                  'Une ligne par habitude · touche une case pour saisir la quantité du jour.',
                   style: TextStyle(fontSize: AppType.caption, color: _colors.textMuted),
                 ),
               ),
               _nutritionWeeklyMatrix(checklistActivities),
             ]
             else if (items.isNotEmpty)
-              ...items.map(_nutritionItemRow)
+              ..._nutritionGroupedRows(items)
             else
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 7, 4, 3),
@@ -399,44 +399,6 @@ extension _NutritionHomePart on _MaBelleSemaineAppState {
           );
         }
 
-        Widget activityDayCheckbox(Activity activity, int index) {
-          final checked = _nutritionActivityDoneForDay(activity, index);
-          return SizedBox(
-            width: dayWidth,
-            height: 38,
-            child: Center(
-              child: Tooltip(
-                message: '${activity.name} · ${dayNames[index]}',
-                // FittedBox remplace Checkbox.constraints, absent des versions
-                // Flutter utilisées par le projet. La case reste visuellement
-                // compacte dans chaque colonne sans provoquer d'overflow.
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Checkbox(
-                    value: checked,
-                    onChanged: (value) {
-                      if (value == null) return;
-                      _setNutritionActivityDoneForDay(activity, index, value);
-                    },
-                    semanticLabel: '${activity.name}, ${dayNames[index]}',
-                    activeColor: _colors.accentFill,
-                    checkColor: Colors.white,
-                    side: BorderSide(
-                      color: checked ? _colors.accentFillBorder : _colors.accentIcon,
-                      width: 1.6,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
-
         return Column(
           children: [
             Row(
@@ -486,7 +448,7 @@ extension _NutritionHomePart on _MaBelleSemaineAppState {
                         ),
                         ...List<Widget>.generate(
                           7,
-                          (index) => activityDayCheckbox(activity, index),
+                          (index) => _nutritionQuantityCell(activity, index, dayWidth),
                         ),
                       ],
                     ),
@@ -645,11 +607,15 @@ extension _NutritionHomePart on _MaBelleSemaineAppState {
               onSelected: (value) {
                 if (value == 'edit' && activity != null) {
                   addOrEditActivity(original: activity);
+                } else if (value == 'quantity' && activity != null) {
+                  _openNutritionQuantitySheet(activity, item.day);
                 } else if (value == 'remove') {
                   _removePlanOccurrence(item);
                 }
               },
               itemBuilder: (context) => [
+                if (activity != null)
+                  const PopupMenuItem<String>(value: 'quantity', child: Text('Quantité…')),
                 if (activity != null)
                   const PopupMenuItem<String>(value: 'edit', child: Text('Voir / modifier')),
                 const PopupMenuItem<String>(value: 'remove', child: Text('Retirer du jour')),

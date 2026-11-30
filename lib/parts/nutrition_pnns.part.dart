@@ -228,6 +228,8 @@ class _PnnsRow {
   final Activity? activity; // habitude principale reconnue (pour aligner l'objectif)
   final String source; // d'où vient le réalisé : habitudes et/ou ajout à la main
   final int manual; // portions ajoutées à la main aujourd'hui
+  final List<int?>? perDay; // portions de chaque jour de la semaine (null : jour à venir) pour un repère quotidien
+  final int perDayTarget; // quantité attendue chaque jour
   const _PnnsRow({
     required this.ref,
     required this.value,
@@ -237,6 +239,8 @@ class _PnnsRow {
     this.activity,
     this.source = '',
     this.manual = 0,
+    this.perDay,
+    this.perDayTarget = 0,
   });
 
   bool get held => status == _PnnsStatus.met || status == _PnnsStatus.capOk || status == _PnnsStatus.capReached;
@@ -399,8 +403,11 @@ extension _NutritionPnnsPart on _MaBelleSemaineAppState {
 
   int _pnnsCount(DateTime day, String refId) => _pnnsCounters[_contractKey(day)]?[refId] ?? 0;
 
-  void _pnnsAdjust(String refId, int delta) {
-    final key = _contractKey(_clockNow);
+  void _pnnsAdjust(String refId, int delta) => _pnnsAdjustOn(_clockNow, refId, delta);
+
+  /// Ajoute ou retire une portion à la main sur un jour précis (aujourd'hui ou un jour passé de la semaine).
+  void _pnnsAdjustOn(DateTime day, String refId, int delta) {
+    final key = _contractKey(day);
     setState(() {
       final counts = _pnnsCounters.putIfAbsent(key, () => <String, int>{});
       final next = max(0, min(30, (counts[refId] ?? 0) + delta));
@@ -595,6 +602,18 @@ extension _NutritionPnnsPart on _MaBelleSemaineAppState {
         } else {
           status = _PnnsStatus.missing;
         }
+        final perDay = <int?>[];
+        var totalPortions = 0;
+        for (var i = 0; i < 7; i++) {
+          final day = _addDays(monday, i);
+          if (i >= spanDays || day.isAfter(today0)) {
+            perDay.add(null);
+            continue;
+          }
+          final portions = _pnnsHabitCount(habits, day, _addDays(day, 1)) + _pnnsCount(day, ref.id);
+          perDay.add(portions);
+          totalPortions += portions;
+        }
         rows.add(_PnnsRow(
           ref: ref,
           value: metDays,
@@ -602,9 +621,11 @@ extension _NutritionPnnsPart on _MaBelleSemaineAppState {
           status: status,
           detail: tracked == 0
               ? 'Pas encore de jour suivi'
-              : '$metDays ${metDays > 1 ? 'jours' : 'jour'} sur $tracked au repère de $target',
+              : '$totalPortions ${ref.noun(totalPortions)} · $metDays ${metDays > 1 ? 'jours' : 'jour'} sur $tracked au repère de $target',
           activity: habits.isEmpty ? null : habits.first,
           manual: manualToday,
+          perDay: perDay,
+          perDayTarget: target,
         ));
       } else {
         final habitActual = _pnnsHabitCount(habits, monday, end);
@@ -813,7 +834,7 @@ extension _NutritionPnnsPart on _MaBelleSemaineAppState {
     );
   }
 
-  Widget _pnnsRowTile(_PnnsRow row, {required bool counters, VoidCallback? onChanged}) {
+  Widget _pnnsRowTile(_PnnsRow row, {required bool counters, VoidCallback? onChanged, DateTime? monday}) {
     final color = _pnnsColor(row.status);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -836,6 +857,13 @@ extension _NutritionPnnsPart on _MaBelleSemaineAppState {
               Text(row.detail, style: TextStyle(fontSize: AppType.small, height: 1.25, color: color)),
               if (row.source.isNotEmpty)
                 Text('Dont ${row.source}', style: TextStyle(fontSize: AppType.micro, height: 1.25, color: _colors.textMuted)),
+              if (row.perDay != null && !counters && monday != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(children: [
+                    for (var i = 0; i < 7; i++) Expanded(child: _pnnsDayChip(row, i, monday, onChanged)),
+                  ]),
+                ),
               if (counters && row.activity == null)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -882,6 +910,110 @@ extension _NutritionPnnsPart on _MaBelleSemaineAppState {
               style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w900, color: _colors.textStrong),
             ),
         ]),
+      ),
+    );
+  }
+
+  Widget _pnnsDayChip(_PnnsRow row, int index, DateTime monday, VoidCallback? onChanged) {
+    const labels = ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'];
+    final value = row.perDay![index];
+    final date = _addDays(monday, index);
+    final color = value == null
+        ? _colors.textFaint
+        : (value >= row.perDayTarget ? _colors.accentIcon : (value > 0 ? _colors.goldText : _colors.textMuted));
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: value == null
+          ? null
+          : () async {
+              await _openPnnsDayQuantity(row.ref, date);
+              onChanged?.call();
+            },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Column(children: [
+          Text(labels[index], style: TextStyle(fontSize: AppType.micro, fontWeight: FontWeight.w700, color: _colors.textMuted)),
+          const SizedBox(height: 2),
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: color, width: value == null ? 1 : 1.6),
+              color: value != null && value >= row.perDayTarget ? color.withValues(alpha: .16) : Colors.transparent,
+            ),
+            child: Text(value == null ? '·' : '$value', style: TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w900, color: color)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// Quantité d'un repère quotidien un jour donné : portions venant des habitudes, et portions ajoutées à la main.
+  Future<void> _openPnnsDayQuantity(_PnnsRef ref, DateTime date) async {
+    final navigationContext = _navigatorKey.currentContext;
+    if (navigationContext == null || !mounted) return;
+    final target = ref.target(_pnnsProfile);
+    await showModalBottomSheet<void>(
+      context: navigationContext,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: _colors.card,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final habits = _pnnsHabits(ref);
+          final fromHabits = _pnnsHabitCount(habits, date, _addDays(date, 1));
+          final manual = _pnnsCount(date, ref.id);
+          final total = fromHabits + manual;
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  _activityIconWidget(ref.icon, size: 30),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(ref.label, style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w900, color: _colors.textStrong))),
+                ]),
+                const SizedBox(height: 2),
+                Text('${dayNames[date.weekday - 1]} · $total / $target', style: TextStyle(fontSize: AppType.body, color: _colors.textMuted)),
+                const SizedBox(height: 12),
+                Text(
+                  fromHabits > 0
+                      ? '$fromHabits ${fromHabits > 1 ? 'portions' : 'portion'} depuis tes habitudes (${habits.map((a) => a.name).take(3).join(', ')}). Pour les modifier, touche la case de l’habitude dans la grille Nutrition.'
+                      : 'Aucune portion depuis tes habitudes ce jour-là.',
+                  style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textStrong),
+                ),
+                const SizedBox(height: 12),
+                Text('Ajoutées à la main', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.textMuted)),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  IconButton.filledTonal(
+                    onPressed: manual > 0
+                        ? () {
+                            _pnnsAdjustOn(date, ref.id, -1);
+                            setSheetState(() {});
+                          }
+                        : null,
+                    icon: const Icon(Icons.remove_rounded),
+                  ),
+                  SizedBox(width: 84, child: Text('$manual', textAlign: TextAlign.center, style: TextStyle(fontSize: 38, fontWeight: FontWeight.w900, color: _colors.textStrong))),
+                  IconButton.filled(
+                    onPressed: manual < 30
+                        ? () {
+                            _pnnsAdjustOn(date, ref.id, 1);
+                            setSheetState(() {});
+                          }
+                        : null,
+                    icon: const Icon(Icons.add_rounded),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                Center(child: FilledButton(onPressed: () => Navigator.pop(sheetContext), child: const Text('Terminé'))),
+              ]),
+            ),
+          );
+        },
       ),
     );
   }
@@ -952,7 +1084,7 @@ extension _NutritionPnnsPart on _MaBelleSemaineAppState {
                     style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w900, color: _colors.textStrong),
                   ),
                   const SizedBox(height: 10),
-                  for (final row in weekData.rows) _pnnsRowTile(row, counters: false),
+                  for (final row in weekData.rows) _pnnsRowTile(row, counters: false, onChanged: () => setSheetState(() {}), monday: monday),
                   if (improve.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text('À améliorer', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.goldText)),

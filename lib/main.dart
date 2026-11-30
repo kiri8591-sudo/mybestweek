@@ -70,6 +70,7 @@ part 'parts/life_review.part.dart';
 part 'parts/week_rollover.part.dart';
 part 'parts/nutrition_pnns.part.dart';
 part 'parts/analysis_scope.part.dart';
+part 'parts/nutrition_quantity.part.dart';
 
 void main() {
   if (kIsWeb) _installMascotBrowserIcon();
@@ -86,8 +87,8 @@ class MaBelleSemaineApp extends StatefulWidget {
 
 
 class _MaBelleSemaineAppState extends State<MaBelleSemaineApp> with WidgetsBindingObserver {
-  static const version = 'V12.37.0';
-  static const buildVersion = '12.37.0+97';
+  static const version = 'V12.38.0';
+  static const buildVersion = '12.38.0+98';
 
   static const List<String> morningThoughts = [
     'Une belle journée n’a pas besoin d’être remplie pour être réussie.',

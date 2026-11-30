@@ -461,7 +461,7 @@ extension _LifeReviewPart on _MaBelleSemaineAppState {
                 else
                   for (final line in data.struggles) _reviewBullet(Icons.error_outline_rounded, _colors.goldText, line),
                 if (data.form.isNotEmpty) ...[
-                  _reviewHeading('Forme'),
+                  _reviewHeading('Nutrition et forme'),
                   for (final line in data.form) _reviewBullet(Icons.favorite_border_rounded, _colors.accentIcon, line),
                 ],
                 if (adjustments.isNotEmpty) ...[
