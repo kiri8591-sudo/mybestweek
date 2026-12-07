@@ -1406,7 +1406,7 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
     final pace = _weekPace(trackable);
     final selectedDay = _weekSelectedDay >= 0 && _weekSelectedDay < 7 ? _weekSelectedDay : today;
     final selectedItems = itemsForDay(selectedDay);
-    final selectedActionItems = selectedItems.where((item) => !_isDateRangePlanItem(item)).toList();
+    final selectedActionItems = selectedItems.where((item) => !_isDateRangePlanItem(item) && !_isNutritionAnalysisItem(item)).toList();
     final selectedDone = selectedActionItems.where((item) => item.done).length;
     const periods = ['Matin', 'Après-midi', 'Soir'];
 

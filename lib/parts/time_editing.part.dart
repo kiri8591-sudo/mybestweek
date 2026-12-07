@@ -553,10 +553,10 @@ extension _TimeEditingPart on _MaBelleSemaineAppState {
   }
 
   /// Saisit une réalisation passée pour une activité donnée : jour, puis temps (sauf occurrence).
-  Future<void> addHistoryLogFor(Activity picked) async {
+  Future<void> addHistoryLogFor(Activity picked, {DateTime? presetDate}) async {
     if (!mounted) return;
     final now = DateTime.now();
-    final date = await showDatePicker(
+    final date = presetDate ?? await showDatePicker(
       context: _navigatorKey.currentContext!,
       initialDate: DateTime(now.year, now.month, now.day),
       firstDate: DateTime(now.year - 3),

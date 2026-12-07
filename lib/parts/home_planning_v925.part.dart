@@ -17,6 +17,12 @@ extension _HomePlanningPart on _MaBelleSemaineAppState {
     return moods[day];
   }
 
+  /// Historique récent des activités : la nutrition se suit et se commente à part.
+  List<ActivityLog> _recentAnalysisHistory([int days = 14]) {
+    final scope = _analysisNutritionScope();
+    return _recentHistory(days).where((l) => !_isNutritionLogIn(l, scope)).toList();
+  }
+
   List<ActivityLog> _recentHistory([int days = 14]) {
     final now = DateTime.now();
     return logs.where((log) {
@@ -136,7 +142,7 @@ extension _HomePlanningPart on _MaBelleSemaineAppState {
     }
 
     final weather = _weatherForWeekDay(today);
-    final recent7 = _recentHistory(7);
+    final recent7 = _recentAnalysisHistory(7);
     final recent7Minutes = recent7.fold<int>(0, (sum, log) => sum + max(0, log.realisedMinutes));
     final recent7Difficult = recent7.where((log) => _normalizeFeeling(log.feeling) == 'Difficile').length;
     final recent7VeryGood = recent7.where((log) => _normalizeFeeling(log.feeling) == 'Très bien').length;

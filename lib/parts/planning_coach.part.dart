@@ -1377,18 +1377,21 @@ extension _PlanningCoachPart on _MaBelleSemaineAppState {
   }
 
   String _buildPlanningCoachExplanation(
-    List<PlanItem> generated, {
+    List<PlanItem> generatedAll, {
     bool noChange = false,
     int preservedFutureManual = 0,
     bool fullWeekRebuild = false,
   }) {
     final parts = <String>[];
+    // La nutrition reste à part : ses moments ne figurent pas dans le commentaire du planning.
+    final generated = [for (final p in generatedAll) if (!_isNutritionAnalysisItem(p)) p];
+    final noChangeActivities = noChange || generated.isEmpty;
     final futureGeneratedDays = generated.map((p) => p.day).toSet().length;
     if (fullWeekRebuild) {
-      parts.add(noChange
+      parts.add(noChangeActivities
           ? 'La semaine a été reconstruite après la réinitialisation complète ; aucune occurrence supplémentaire n’était nécessaire avec les critères actuels.'
           : 'J’ai reconstruit ${generated.length} moment(s) sur $futureGeneratedDays jour(s) de la semaine après la réinitialisation complète.');
-    } else if (noChange) {
+    } else if (noChangeActivities) {
       parts.add('Je n’ai pas changé les créneaux automatiques futurs : après comparaison entre fréquence restante, historique, habitudes apprises, jours préférés et charge, le planning actuel reste cohérent.');
     } else {
       parts.add('J’ai reconstruit ${generated.length} moment(s) futur(s) sur $futureGeneratedDays jour(s), sans toucher au passé ni à aujourd’hui.');
@@ -1396,11 +1399,14 @@ extension _PlanningCoachPart on _MaBelleSemaineAppState {
     if (preservedFutureManual > 0) {
       parts.add('$preservedFutureManual moment(s) futur(s) que tu avais placé(s) manuellement ont été conservé(s).');
     }
-    final manualAdded = plan.where((p) => p.userAdded && p.manualPlacement && p.activityId != null && p.day > today).length;
+    final manualAdded = plan.where((p) => p.userAdded && p.manualPlacement && p.activityId != null && p.day > today && !_isNutritionAnalysisItem(p)).length;
     if (manualAdded > 0) {
       parts.add('$manualAdded activité(s) ajoutée(s) manuellement, Sport ou non-Sport, restent protégées des choix automatiques.');
     }
-    final manualRemoved = _manualDayRemovals.values.fold<int>(0, (sum, days) => sum + days.values.fold<int>(0, (s, c) => s + c));
+    final nutritionIdsForRemovals = _analysisNutritionScope().ids;
+    final manualRemoved = _manualDayRemovals.entries
+        .where((entry) => !nutritionIdsForRemovals.contains(entry.key))
+        .fold<int>(0, (sum, entry) => sum + entry.value.values.fold<int>(0, (s, c) => s + c));
     if (manualRemoved > 0) parts.add('Retraits manuels pris en compte : $manualRemoved occurrence(s) ne sont pas recréées automatiquement au même jour.');
     final weatherSummary = _weatherAvailableButNotDecisiveSummary(generated);
     if (weatherSummary.isNotEmpty) parts.add(weatherSummary);
@@ -1432,7 +1438,7 @@ extension _PlanningCoachPart on _MaBelleSemaineAppState {
     } else if (_generationLearnHabits) {
       parts.add('Je continue d’apprendre ton rythme ; je n’utilise une habitude comme signal fort qu’après au moins 3 réalisations d’une activité.');
     }
-    final manualAddedCount = plan.where((p) => p.userAdded && p.manualPlacement && p.activityId != null && p.day >= today).length;
+    final manualAddedCount = plan.where((p) => p.userAdded && p.manualPlacement && p.activityId != null && p.day >= today && !_isNutritionAnalysisItem(p)).length;
     if (manualAddedCount > 0) parts.add('Choix manuels conservés : $manualAddedCount moment(s) ajouté(s) au planning restent prioritaires sur une nouvelle décision automatique.');
     if (!_generationBalanceLoad) parts.add('L’équilibre de charge a été désactivé pour cette génération.');
     if (!_generationUseHistory) parts.add('L’historique a été désactivé : les choix reposent alors surtout sur tes réglages de fiche.');

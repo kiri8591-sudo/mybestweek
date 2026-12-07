@@ -555,6 +555,18 @@ extension _PlanInteractionPart on _MaBelleSemaineAppState {
       setState(() => activities.add(linkedActivity!));
     }
 
+    // Jour passé (hors Sport) : on enregistre une activité réellement faite ce jour-là (durée demandée,
+    // ajout à l'historique), au lieu de planifier un moment « à faire » dans le passé ou de refuser l'ajout
+    // parce que le maximum quotidien du planning est atteint.
+    if (day < today && linkedActivity != null && !_isSportActivity(linkedActivity) && result.category != 'Sport') {
+      final before = logs.length;
+      await addHistoryLogFor(linkedActivity, presetDate: _addDays(_startOfCurrentWeek(), day));
+      if (result.createActivity && logs.length == before && mounted) {
+        setState(() => activities.removeWhere((a) => a.id == linkedActivity!.id));
+      }
+      return;
+    }
+
     // Lorsque l’on ajoute une activité existante directement à une journée,
     // on doit respecter sa configuration d’occurrences du jour : une activité
     // réglée sur 2 ou 3 occurrences est donc ajoutée autant de fois que

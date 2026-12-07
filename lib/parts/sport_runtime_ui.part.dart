@@ -655,7 +655,7 @@ extension _SportRuntimeUiPart on _MaBelleSemaineAppState {
   String _weeklyPlanningMessage(int day) {
     final date = _weekDateForDay(day);
     final dayLabel = dayNames[day];
-    final items = itemsForDay(day);
+    final items = itemsForDay(day).where((item) => !_isNutritionAnalysisItem(item)).toList(); // la nutrition reste à part
     final actionable = items.where((item) => !_isDateRangePlanItem(item)).toList();
     final rangeItems = items.where(_isDateRangePlanItem).toList();
     final remaining = actionable.where((item) => !item.done).toList();
