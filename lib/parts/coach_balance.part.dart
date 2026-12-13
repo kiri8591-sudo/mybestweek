@@ -378,42 +378,6 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
     return chips;
   }
 
-  Widget _progressRow(List<_ProgressChip> chips) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final width = (constraints.maxWidth - 16) / 3;
-      return Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final chip in chips)
-          SizedBox(
-            width: width,
-            child: InkWell(
-              onTap: chip.onTap,
-              borderRadius: BorderRadius.circular(AppRadius.m),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(8, 6, 8, 7),
-                decoration: BoxDecoration(
-                  color: _colors.card,
-                  borderRadius: BorderRadius.circular(AppRadius.m),
-                  border: Border.all(color: _colors.borderTint),
-                ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Icon(chip.icon, size: 12, color: _colors.textMuted),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(chip.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.micro, fontWeight: FontWeight.w700, color: _colors.textMuted)),
-                    ),
-                  ]),
-                  const SizedBox(height: 2),
-                  Text(chip.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w800, color: _colors.textStrong)),
-                  Text(chip.sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.micro, height: 1.2, color: _colors.textMuted)),
-                ]),
-              ),
-            ),
-          ),
-      ]);
-    });
-  }
-
   // ----- bloc « + / − / action » ---------------------------------------------------------------
 
   _NutritionCoachEngine? _balanceNutritionEngine() {
@@ -595,125 +559,590 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
     );
   }
 
-  Widget _homeCoachBalance() {
+  // ----- accueil : réussites, vigilance, action, progression en anneaux, défi de la semaine ----------
+
+  ({int onTrack, int total}) _balanceGoalStats() {
+    final now = _clockNow;
+    var total = 0;
+    var onTrack = 0;
+    for (final g in _analysisGoals) {
+      final activity = findActivity(g.activityId);
+      if (activity == null || activity.isFrozen) continue;
+      total++;
+      if (!_remobCurrentPeriodBehind(g, _goalProgress(g, now), now)) onTrack++;
+    }
+    return (onTrack: onTrack, total: total);
+  }
+
+  ({DateTime date, double kg})? _lastWeightEntry() {
+    DateTime? bestDate;
+    double? bestKg;
+    for (final e in _weightEntries) {
+      final d = DateTime.tryParse('${e['date']}');
+      final kg = e['kg'];
+      if (d == null || kg is! num) continue;
+      if (bestDate == null || d.isAfter(bestDate)) {
+        bestDate = d;
+        bestKg = kg.toDouble();
+      }
+    }
+    return (bestDate == null || bestKg == null) ? null : (date: bestDate, kg: bestKg);
+  }
+
+  /// Anneaux de la semaine : chaque domaine garde son propre indicateur, calculé sur tes données.
+  List<_RingData> _buildProgressRings() {
+    final now = _clockNow;
+    final monday = _reviewMonday(now);
+    final rings = <_RingData>[];
+    final trackable = plan.where((p) => p.activityId != null && !_isDateRangePlanItem(p) && !_isNutritionAnalysisItem(p)).toList();
+
+    // Part des moments échus qui sont réalisés (au rythme attendu = 100 %).
+    double? paceRatio(List<PlanItem> items) {
+      if (items.isEmpty) return null;
+      final pace = _weekPace(items);
+      final done = items.where((p) => p.done).length;
+      if (pace.due == 0) return done > 0 ? 1.0 : null;
+      return min(1.0, done / pace.due);
+    }
+
+    String percent(double? ratio) => ratio == null ? '–' : '${(ratio * 100).round()}%';
+
+    final activityRatio = paceRatio(trackable);
+    rings.add(_RingData(
+      label: 'Activité',
+      sub: '(rythme de la semaine)',
+      center: percent(activityRatio),
+      ratio: activityRatio,
+      color: const Color(0xFF2E9E5B),
+      icon: Icons.directions_run_rounded,
+      onTap: () => setState(() => tab = 1),
+    ));
+
+    final wellbeing = trackable.where((p) {
+      final a = findActivity(p.activityId!);
+      return a != null && a.category.toLowerCase().contains('bien');
+    }).toList();
+    if (wellbeing.isNotEmpty) {
+      final ratio = paceRatio(wellbeing);
+      rings.add(_RingData(
+        label: 'Bien-être',
+        sub: '(moments réalisés)',
+        center: percent(ratio),
+        ratio: ratio,
+        color: const Color(0xFF7B61C9),
+        icon: Icons.spa_outlined,
+        onTap: () => setState(() => tab = 1),
+      ));
+    }
+
+    final pnns = _pnnsWeek(monday, now.weekday);
+    if (pnns.rows.isNotEmpty) {
+      final ratio = pnns.total == 0 ? null : pnns.met / pnns.total;
+      rings.add(_RingData(
+        label: 'Nutrition',
+        sub: '(repères PNNS)',
+        center: percent(ratio),
+        ratio: ratio,
+        color: const Color(0xFF2F80ED),
+        icon: Icons.restaurant_outlined,
+        onTap: () => _openPnnsBilan(week: true),
+      ));
+    }
+
+    if (_homeShowWeight) {
+      final last = _lastWeightEntry();
+      double? ratio;
+      if (last != null && _weightStartKg > _weightTargetKg) {
+        ratio = ((_weightStartKg - last.kg) / (_weightStartKg - _weightTargetKg)).clamp(0.0, 1.0).toDouble();
+      }
+      rings.add(_RingData(
+        label: 'Poids',
+        sub: last == null ? '(à saisir)' : '(dernier relevé)',
+        center: last == null ? 'À saisir' : last.kg.toStringAsFixed(1).replaceAll('.', ','),
+        centerUnit: last == null ? null : 'kg',
+        ratio: ratio,
+        color: const Color(0xFF1FA2A2),
+        icon: Icons.monitor_weight_outlined,
+        onTap: () => setState(() => tab = 3),
+      ));
+    }
+    return rings;
+  }
+
+  Widget _balanceTile({
+    required Color background,
+    required Color accent,
+    required IconData icon,
+    required String title,
+    required String value,
+    required String sub,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.l),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(AppRadius.l),
+            border: Border.all(color: accent.withValues(alpha: .25)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(icon, size: 18, color: accent),
+              const SizedBox(width: 6),
+              Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w800, color: _colors.textStrong))),
+            ]),
+            const SizedBox(height: 4),
+            Text(value, style: TextStyle(fontSize: 30, height: 1.05, fontWeight: FontWeight.w900, color: _colors.textStrong)),
+            const SizedBox(height: 2),
+            Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.small, height: 1.25, color: _colors.textMuted)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openBalanceDetails() async {
+    final navigationContext = _navigatorKey.currentContext;
+    if (navigationContext == null || !mounted) return;
     final data = _buildCoachBalance();
-    final action = data.action;
-    final progressChips = _buildProgressChips();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      child: _AppCard(
+    final chips = _buildProgressChips();
+    await showModalBottomSheet<void>(
+      context: navigationContext,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: _colors.card,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Ma situation en détail', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w900, color: _colors.textStrong)),
+            const SizedBox(height: 10),
+            Text('Ça va bien', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.accentText)),
+            const SizedBox(height: 4),
+            if (data.plus.isEmpty)
+              _balanceRow(const _BalanceLine(Icons.wb_sunny_outlined, 'Pas encore de point positif aujourd’hui : une première coche suffit à lancer la série.'), _colors.textMuted)
+            else
+              for (final line in data.plus) _balanceRow(line, _colors.accentIcon),
+            const SizedBox(height: 8),
+            Text('À corriger', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.goldText)),
+            const SizedBox(height: 4),
+            if (data.minus.isEmpty)
+              _balanceRow(const _BalanceLine(Icons.check_circle_outline_rounded, 'Rien à corriger : tu es dans le cadre.'), _colors.textMuted)
+            else
+              for (final line in data.minus) _balanceRow(line, _colors.goldText),
+            const SizedBox(height: 8),
+            Text('Indicateurs de la semaine', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.textMuted)),
+            const SizedBox(height: 4),
+            for (final chip in chips) _balanceRow(_BalanceLine(chip.icon, '${chip.label} : ${chip.value} · ${chip.sub}'), _colors.textMuted),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Défi de la semaine = la priorité choisie au bilan du dimanche, avec ses étapes.
+  Widget _weeklyChallengeCard() {
+    final now = _clockNow;
+    final (week, _) = _isoWeek(now);
+    final focus = _weeklyFocusEntry();
+
+    Widget header() => Row(children: [
+          Icon(Icons.emoji_events_outlined, size: 20, color: _colors.goldText),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Mon défi de la semaine', style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w800, color: _colors.textStrong))),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(color: _colors.tintStrong, borderRadius: BorderRadius.circular(AppRadius.pill)),
+            child: Text('Semaine $week', style: TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w800, color: _colors.accentText)),
+          ),
+        ]);
+
+    if (focus == null) {
+      return _AppCard(
         tone: _CardTone.tint,
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(Icons.explore_outlined, size: 18, color: _colors.accentIcon),
-            const SizedBox(width: 6),
+          header(),
+          const SizedBox(height: 6),
+          Text('Pas encore de défi cette semaine.', style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w800, color: _colors.textStrong)),
+          const SizedBox(height: 2),
+          Text('Choisis une seule priorité au bilan de la semaine : elle apparaîtra ici avec ses étapes.', style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textMuted)),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: _openLifeReview, child: const Text('Faire le bilan')),
+        ]),
+      );
+    }
+    if (focus.next) {
+      return _AppCard(
+        tone: _CardTone.tint,
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          header(),
+          const SizedBox(height: 6),
+          Text('Semaine prochaine : « ${focus.entry.focusTitle} »', style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w800, color: _colors.textStrong)),
+        ]),
+      );
+    }
+
+    final entry = focus.entry;
+    final activity = entry.focusActivityId == null ? null : findActivity(entry.focusActivityId!);
+    var target = 0;
+    if (activity != null) {
+      for (final g in _analysisGoals) {
+        if (g.activityId == activity.id && g.cadence == 'semaine' && !g.isMaximum) {
+          target = _goalTargetFor(g);
+          break;
+        }
+      }
+      if (target == 0) target = plan.where((p) => p.activityId == activity.id && !_isDateRangePlanItem(p)).length;
+    }
+    if (target <= 0) target = 3;
+    target = max(1, min(7, target));
+    final done = _focusDoneCount(entry);
+    final reached = done >= target;
+    return _AppCard(
+      tone: _CardTone.tint,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        header(),
+        const SizedBox(height: 6),
+        Text(entry.focusTitle, style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w900, color: _colors.textStrong)),
+        const SizedBox(height: 8),
+        Row(children: [
+          for (var i = 0; i < target; i++) ...[
+            if (i > 0) Expanded(child: Container(height: 2, color: i < done ? _colors.accentIcon : _colors.borderTint)),
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: i < done ? _colors.accentFill : Colors.transparent,
+                border: Border.all(color: i < done ? _colors.accentFillBorder : _colors.borderTint, width: 1.6),
+              ),
+              child: i < done ? const Icon(Icons.check_rounded, size: 15, color: Colors.white) : null,
+            ),
+          ],
+        ]),
+        const SizedBox(height: 8),
+        Text(
+          reached ? 'Défi relevé ! 🎉 Bravo, tu peux viser plus haut.' : 'Plus que ${target - done} ${target - done > 1 ? 'étapes' : 'étape'} d’ici dimanche : tu es sur la bonne voie.',
+          style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textMuted),
+        ),
+      ]),
+    );
+  }
+
+  Widget _progressRingsCard() {
+    final rings = _buildProgressRings();
+    return _AppCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.trending_up_rounded, size: 20, color: _colors.accentIcon),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Ma progression cette semaine', style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w800, color: _colors.textStrong))),
+          TextButton(
+            onPressed: _openBalanceDetails,
+            style: TextButton.styleFrom(minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 6)),
+            child: const Text('Voir le détail'),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final ring in rings)
             Expanded(
-              child: Text(
-                'MA SITUATION · CAP DU MOMENT',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: AppType.micro, fontWeight: FontWeight.w900, letterSpacing: .3, color: _colors.accentStrongText),
+              child: InkWell(
+                onTap: ring.onTap,
+                borderRadius: BorderRadius.circular(AppRadius.m),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(children: [
+                    _RingGauge(
+                      ratio: ring.ratio ?? 0,
+                      color: ring.color,
+                      track: _colors.borderTint,
+                      size: 66,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(ring.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: _colors.textStrong)),
+                        ),
+                        if (ring.centerUnit != null) Text(ring.centerUnit!, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: _colors.textMuted)),
+                      ]),
+                    ),
+                    const SizedBox(height: 4),
+                    Icon(ring.icon, size: 16, color: ring.color),
+                    Text(ring.label, textAlign: TextAlign.center, style: TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w800, color: _colors.textStrong)),
+                    Text(ring.sub, textAlign: TextAlign.center, maxLines: 2, style: TextStyle(fontSize: AppType.micro, height: 1.2, color: _colors.textMuted)),
+                  ]),
+                ),
               ),
             ),
-            TextButton(
-              onPressed: _openLifeReview,
-              style: TextButton.styleFrom(minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 8)),
-              child: Text(_lifeReviewDue() ? 'Bilan à faire' : 'Bilan'),
+        ]),
+      ]),
+    );
+  }
+
+  // V12.40.1 — une erreur de calcul du nouveau tableau de bord ne doit plus
+  // interrompre la construction de tout l'écran Accueil (IndexedStack).
+  // Le détail est visible dans la carte et dans la console pour faciliter le diagnostic.
+  Widget _homeCoachBalance() {
+    try {
+      return _homeCoachBalanceContent();
+    } catch (error, stackTrace) {
+      debugPrint('MyBestWeek · erreur du tableau de bord Accueil : $error');
+      debugPrintStack(stackTrace: stackTrace);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: _AppCard(
+          tone: _CardTone.tint,
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.info_outline_rounded, color: _colors.goldText, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Le tableau de bord est momentanément indisponible.',
+                  style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w800, color: _colors.textStrong),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 5),
+            Text(
+              'Le reste de l’accueil reste accessible. Voici le détail à transmettre pour corriger le calcul :',
+              style: TextStyle(fontSize: AppType.small, color: _colors.textMuted),
+            ),
+            const SizedBox(height: 6),
+            SelectableText(
+              error.toString(),
+              style: TextStyle(fontSize: AppType.caption, color: _colors.goldText, fontFamily: 'monospace'),
             ),
           ]),
-          const SizedBox(height: 4),
-          _contractSection(),
-          if (_lifeReviewDue())
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: _colors.card,
-                  borderRadius: BorderRadius.circular(AppRadius.l),
-                  border: Border.all(color: _colors.borderTint),
+        ),
+      );
+    }
+  }
+
+  Widget _homeCoachBalanceContent() {
+    final data = _buildCoachBalance();
+    final action = data.action;
+    final goals = _balanceGoalStats();
+    final successValue = goals.total > 0 ? '${goals.onTrack}/${goals.total}' : '${data.plus.length}';
+    final successSub = goals.total > 0
+        ? 'objectifs en bonne voie'
+        : (data.plus.length > 1 ? 'points positifs' : 'point positif');
+    final vigilanceSub = data.minus.isEmpty ? 'Rien à corriger' : data.minus.first.text;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _AppCard(
+          tone: _CardTone.tint,
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.explore_outlined, size: 18, color: _colors.accentIcon),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'MA SITUATION · CAP DU MOMENT',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: AppType.micro, fontWeight: FontWeight.w900, letterSpacing: .3, color: _colors.accentStrongText),
                 ),
-                child: Row(children: [
-                  Icon(Icons.fact_check_outlined, size: 18, color: _colors.accentIcon),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'C’est l’heure du bilan de la semaine : 3 minutes pour décider de ta priorité de la semaine prochaine.',
-                      style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textStrong),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: _openLifeReview,
-                    style: FilledButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 12)),
-                    child: const Text('Faire le bilan'),
-                  ),
-                ]),
               ),
-            ),
-          Text('Ça va bien', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.accentText)),
-          const SizedBox(height: 3),
-          if (data.plus.isEmpty)
-            _balanceRow(const _BalanceLine(Icons.wb_sunny_outlined, 'Pas encore de point positif aujourd’hui : une première coche suffit à lancer la série.'), _colors.textMuted)
-          else
-            for (final line in data.plus) _balanceRow(line, _colors.accentIcon),
-          const SizedBox(height: 4),
-          Text('À corriger', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.goldText)),
-          const SizedBox(height: 3),
-          if (data.minus.isEmpty)
-            _balanceRow(const _BalanceLine(Icons.check_circle_outline_rounded, 'Rien à corriger : tu es dans le cadre.'), _colors.textMuted)
-          else
-            for (final line in data.minus) _balanceRow(line, _colors.goldText),
-          const SizedBox(height: 6),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: _colors.card,
-              borderRadius: BorderRadius.circular(AppRadius.l),
-              border: Border.all(color: _colors.borderTint),
-            ),
-            child: action == null
-                ? Row(children: [
-                    Icon(Icons.celebration_outlined, size: 18, color: _colors.accentIcon),
+              TextButton(
+                onPressed: _openLifeReview,
+                style: TextButton.styleFrom(minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                child: Text(_lifeReviewDue() ? 'Bilan à faire' : 'Bilan'),
+              ),
+            ]),
+            const SizedBox(height: 4),
+            _contractSection(),
+            if (_lifeReviewDue())
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _colors.card,
+                    borderRadius: BorderRadius.circular(AppRadius.l),
+                    border: Border.all(color: _colors.borderTint),
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.fact_check_outlined, size: 18, color: _colors.accentIcon),
                     const SizedBox(width: 8),
-                    Expanded(child: Text('Tout est à jour pour le moment. Profite.', style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w700, color: _colors.textStrong))),
-                  ])
-                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Padding(padding: const EdgeInsets.only(top: 1), child: Icon(Icons.bolt_rounded, size: 18, color: _colors.accentIcon)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(action.title, style: TextStyle(fontSize: AppType.bodyL, height: 1.25, fontWeight: FontWeight.w800, color: _colors.textStrong)),
-                          const SizedBox(height: 2),
-                          Text(action.detail, style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textMuted)),
-                        ]),
+                    Expanded(
+                      child: Text(
+                        'C’est l’heure du bilan de la semaine : 3 minutes pour choisir ton défi de la semaine prochaine.',
+                        style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textStrong),
                       ),
-                    ]),
-                    const SizedBox(height: 8),
-                    Wrap(spacing: 8, runSpacing: 6, children: [
-                      FilledButton(
-                        onPressed: action.onPrimary,
-                        style: FilledButton.styleFrom(minimumSize: const Size(0, 38), padding: const EdgeInsets.symmetric(horizontal: 14)),
-                        child: Text(action.primaryLabel),
-                      ),
-                      if (action.secondaryLabel != null && action.onSecondary != null)
-                        OutlinedButton(
-                          onPressed: action.onSecondary,
-                          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38), padding: const EdgeInsets.symmetric(horizontal: 12)),
-                          child: Text(action.secondaryLabel!),
-                        ),
-                    ]),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _openLifeReview,
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                      child: const Text('Faire le bilan'),
+                    ),
                   ]),
-          ),
-          const SizedBox(height: 10),
-          Text('Ma progression', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.textMuted)),
-          const SizedBox(height: 5),
-          _progressRow(progressChips),
-        ]),
+                ),
+              ),
+            // La hauteur de cette ligne est déterminée par le contenu des tuiles.
+            // « stretch » imposait une hauteur maximale infinie dans cette Column
+            // défilante et provoquait BoxConstraints forces an infinite height.
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _balanceTile(
+                background: _colors.tintSoft,
+                accent: _colors.accentIcon,
+                icon: Icons.check_circle_rounded,
+                title: 'Mes réussites',
+                value: successValue,
+                sub: successSub,
+                onTap: _openBalanceDetails,
+              ),
+              const SizedBox(width: 8),
+              _balanceTile(
+                background: _colors.peachBg,
+                accent: _colors.goldText,
+                icon: Icons.error_outline_rounded,
+                title: 'Points de vigilance',
+                value: '${data.minus.length}',
+                sub: vigilanceSub,
+                onTap: _openBalanceDetails,
+              ),
+            ]),
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _colors.card,
+                borderRadius: BorderRadius.circular(AppRadius.l),
+                border: Border.all(color: _colors.borderTint),
+              ),
+              child: action == null
+                  ? Row(children: [
+                      Icon(Icons.celebration_outlined, size: 20, color: _colors.accentIcon),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('Tout est à jour pour le moment. Profite.', style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w700, color: _colors.textStrong))),
+                    ])
+                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Icon(Icons.track_changes_rounded, size: 20, color: _colors.accentIcon),
+                        const SizedBox(width: 8),
+                        Text('Mon action prioritaire', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w900, color: _colors.accentStrongText)),
+                      ]),
+                      const SizedBox(height: 6),
+                      Text(action.title, style: TextStyle(fontSize: AppType.bodyL, height: 1.25, fontWeight: FontWeight.w800, color: _colors.textStrong)),
+                      const SizedBox(height: 2),
+                      Text(action.detail, style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textMuted)),
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, runSpacing: 6, children: [
+                        FilledButton(
+                          onPressed: action.onPrimary,
+                          style: FilledButton.styleFrom(minimumSize: const Size(0, 38), padding: const EdgeInsets.fromLTRB(14, 0, 8, 0)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text(action.primaryLabel),
+                            const SizedBox(width: 2),
+                            const Icon(Icons.chevron_right_rounded, size: 18),
+                          ]),
+                        ),
+                        if (action.secondaryLabel != null && action.onSecondary != null)
+                          OutlinedButton(
+                            onPressed: action.onSecondary,
+                            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                            child: Text(action.secondaryLabel!),
+                          ),
+                      ]),
+                    ]),
+            ),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        _progressRingsCard(),
+        const SizedBox(height: 10),
+        _weeklyChallengeCard(),
+      ]),
+    );
+  }
+}
+
+class _RingData {
+  final String label;
+  final String sub;
+  final String center;
+  final String? centerUnit;
+  final double? ratio;
+  final Color color;
+  final IconData icon;
+  final VoidCallback onTap;
+  const _RingData({
+    required this.label,
+    required this.sub,
+    required this.center,
+    required this.ratio,
+    required this.color,
+    required this.icon,
+    required this.onTap,
+    this.centerUnit,
+  });
+}
+
+class _RingPainter extends CustomPainter {
+  final double ratio;
+  final Color color;
+  final Color track;
+  final double stroke;
+  const _RingPainter({required this.ratio, required this.color, required this.track, required this.stroke});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    final base = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..color = track;
+    canvas.drawArc(rect, 0, 2 * pi, false, base);
+    final clamped = ratio.clamp(0.0, 1.0).toDouble();
+    if (clamped > 0) {
+      final arc = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round
+        ..color = color;
+      canvas.drawArc(rect, -pi / 2, 2 * pi * clamped, false, arc);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter old) =>
+      old.ratio != ratio || old.color != color || old.track != track || old.stroke != stroke;
+}
+
+/// Anneau de progression avec un contenu au centre.
+class _RingGauge extends StatelessWidget {
+  final double ratio;
+  final Color color;
+  final Color track;
+  final double size;
+  final Widget child;
+  const _RingGauge({required this.ratio, required this.color, required this.track, required this.size, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _RingPainter(ratio: ratio, color: color, track: track, stroke: 7),
+        child: Padding(padding: const EdgeInsets.all(10), child: Center(child: child)),
       ),
     );
   }

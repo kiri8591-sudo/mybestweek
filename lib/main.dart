@@ -87,8 +87,8 @@ class MaBelleSemaineApp extends StatefulWidget {
 
 
 class _MaBelleSemaineAppState extends State<MaBelleSemaineApp> with WidgetsBindingObserver {
-  static const version = 'V12.39.0';
-  static const buildVersion = '12.39.0+99';
+  static const version = 'V12.40.2';
+  static const buildVersion = '12.40.2+102';
 
   static const List<String> morningThoughts = [
     'Une belle journée n’a pas besoin d’être remplie pour être réussie.',
