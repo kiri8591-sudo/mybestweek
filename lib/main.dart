@@ -87,8 +87,8 @@ class MaBelleSemaineApp extends StatefulWidget {
 
 
 class _MaBelleSemaineAppState extends State<MaBelleSemaineApp> with WidgetsBindingObserver {
-  static const version = 'V12.39.0';
-  static const buildVersion = '12.39.0+99';
+  static const version = 'V12.40.1';
+  static const buildVersion = '12.40.1+101';
 
   static const List<String> morningThoughts = [
     'Une belle journée n’a pas besoin d’être remplie pour être réussie.',
@@ -249,6 +249,7 @@ class _MaBelleSemaineAppState extends State<MaBelleSemaineApp> with WidgetsBindi
   bool _homeHideDone = false; // V12.37.0 — masque les activités réalisées du jour pour mettre en avant le reste à faire
   _NutritionScope? _nutritionScopeCache; // aliments tenus à part des analyses (mémorisé)
   String _nutritionScopeKey = '';
+  int _nutritionScopeAtMs = 0; // instant du dernier calcul (mémorisation de quelques instants)
   bool _homeShowWeight = false; // V12.31.0 — tendance du poids sur l'accueil (désactivée par défaut)
   // V12.32.0 — contrat du matin et bilan hebdomadaire de vie
   final List<DailyContract> _dailyContracts = <DailyContract>[];

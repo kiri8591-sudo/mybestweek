@@ -69,6 +69,10 @@ _AnalysisData _withoutNutrition(
 extension _AnalysisScopePart on _MaBelleSemaineAppState {
   /// Aliments à tenir à part : mémorisé tant que les activités, les rattachements et les repères ne changent pas.
   _NutritionScope _analysisNutritionScope() {
+    // L'accueil interroge cette portée des centaines de fois par affichage : on la mémorise un quart de seconde.
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final recent = _nutritionScopeCache;
+    if (recent != null && nowMs - _nutritionScopeAtMs >= 0 && nowMs - _nutritionScopeAtMs < 250) return recent;
     final signature = StringBuffer();
     for (final a in activities) {
       if (a.countOnly || _isNutritionActivityRecord(a)) {
@@ -96,7 +100,10 @@ extension _AnalysisScopePart on _MaBelleSemaineAppState {
     }
     final key = signature.toString();
     final cached = _nutritionScopeCache;
-    if (cached != null && key == _nutritionScopeKey) return cached;
+    if (cached != null && key == _nutritionScopeKey) {
+      _nutritionScopeAtMs = nowMs;
+      return cached;
+    }
 
     final ids = <String>{
       for (final a in activities)
@@ -113,6 +120,7 @@ extension _AnalysisScopePart on _MaBelleSemaineAppState {
     final scope = (ids: ids, names: names);
     _nutritionScopeCache = scope;
     _nutritionScopeKey = key;
+    _nutritionScopeAtMs = nowMs;
     return scope;
   }
 
