@@ -8,10 +8,6 @@
 
 part of '../main.dart';
 
-/// Nombre maximal d'objectifs conservés. Avant V12.40.0 seuls les 12 premiers étaient relus au démarrage :
-/// les suivants (souvent les objectifs de nutrition) disparaissaient à la fermeture de l'app.
-const int _maxRealizationGoals = 300;
-
 class RealizationGoal {
   final String id;
   String activityId;

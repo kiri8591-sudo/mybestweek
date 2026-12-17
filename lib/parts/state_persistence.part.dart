@@ -742,7 +742,7 @@ extension _StatePersistence on _MaBelleSemaineAppState {
                 );
               })
               .where((g) => restoredActivities.any((a) => a.id == g.activityId))
-              .take(_maxRealizationGoals));
+              .take(12));
         _customActivityEmojis
           ..clear()
           ..addAll(((root['customActivityEmojis'] is List) ? (root['customActivityEmojis'] as List) : const [])
