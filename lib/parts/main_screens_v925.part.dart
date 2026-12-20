@@ -1118,9 +1118,9 @@ extension _MainScreensPart on _MaBelleSemaineAppState {
                   _sportDayCard(today, compactHome: true),
                   const SizedBox(height: 1),
                 ],
-                if (hasNutritionActivities || todayNutritionItems.isNotEmpty) ...[
+                if (hasNutritionActivities || todayNutritionItems.isNotEmpty || _pnnsDayRows(_clockNow).isNotEmpty) ...[
                   const SizedBox(height: 7),
-                  _nutritionDayCard(today, compactHome: true),
+                  _nutritionHomeSummaryCard(),
                   const SizedBox(height: 1),
                 ],
                 const SizedBox(height: 2),

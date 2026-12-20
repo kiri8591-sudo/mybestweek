@@ -287,10 +287,10 @@ extension _HomeCoachDashboardPart on _MaBelleSemaineAppState {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('LE RENDEZ-VOUS DU COACH', style: TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w900, letterSpacing: .45, color: _colors.accentStrongText)),
               const SizedBox(height: 1),
-              Text('Ton bilan. Ton cap. Ton élan.', style: TextStyle(fontSize: AppType.caption, color: _colors.textMuted, fontWeight: FontWeight.w600)),
+              Text('Ton cap. Ton élan.', style: TextStyle(fontSize: AppType.caption, color: _colors.textMuted, fontWeight: FontWeight.w600)),
             ])),
             IconButton(
-              tooltip: _homeCoachExpanded ? 'Réduire le bilan' : 'Afficher le bilan',
+              tooltip: _homeCoachExpanded ? 'Réduire les détails' : 'Afficher les détails',
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
@@ -300,7 +300,7 @@ extension _HomeCoachDashboardPart on _MaBelleSemaineAppState {
           ]),
           if (!_homeCoachExpanded) ...[
             const SizedBox(height: 7),
-            Text('Bilan replié · touche la flèche pour retrouver tes progrès et ton défi.', style: TextStyle(fontSize: AppType.small, color: _colors.textMuted)),
+            Text('Détails repliés · touche la flèche pour retrouver ton résumé d’hier et de la semaine.', style: TextStyle(fontSize: AppType.small, color: _colors.textMuted)),
           ] else ...[
             const SizedBox(height: 9),
             Row(children: [

@@ -87,8 +87,8 @@ class MaBelleSemaineApp extends StatefulWidget {
 
 
 class _MaBelleSemaineAppState extends State<MaBelleSemaineApp> with WidgetsBindingObserver {
-  static const version = 'V12.40.1';
-  static const buildVersion = '12.40.1+101';
+  static const version = 'V12.41.0';
+  static const buildVersion = '12.41.0+102';
 
   static const List<String> morningThoughts = [
     'Une belle journée n’a pas besoin d’être remplie pour être réussie.',
@@ -163,7 +163,7 @@ class _MaBelleSemaineAppState extends State<MaBelleSemaineApp> with WidgetsBindi
   // V12.23.0 — Rendez-vous du Coach affiché en tête de l'accueil.
   String _homeCoachView = 'today'; // today | yesterday | week
   String _coachTone = 'motivant'; // doux | motivant | direct
-  bool _homeCoachExpanded = true;
+  bool _homeCoachExpanded = false; // Rendez-vous du Coach replié par défaut : l'accueil reste court
   // V12.33.0 — repli des créneaux de l'accueil : états mémorisés par jour (« jour|créneau »).
   final Set<String> _homeExpandedPeriods = <String>{}; // ouvert à la main alors que tout est réalisé
   final Set<String> _homeFoldedPeriods = <String>{}; // replié à la main

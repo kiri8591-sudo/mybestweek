@@ -545,7 +545,7 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
       }
     }
 
-    return _CoachBalance(plus: plus.take(3).toList(), minus: minus.take(3).toList(), action: action);
+    return _CoachBalance(plus: plus.take(8).toList(), minus: minus.take(8).toList(), action: action);
   }
 
   Widget _balanceRow(_BalanceLine line, Color color) {
@@ -669,47 +669,89 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
     return rings;
   }
 
-  Widget _balanceTile({
+  /// Carte « Mes réussites » / « Points de vigilance » : les points majeurs sont écrits en toutes lettres
+  /// (le plus important en premier, en gras). Toucher la carte ouvre la liste complète.
+  Widget _balanceSection({
     required Color background,
     required Color accent,
     required IconData icon,
     required String title,
-    required String value,
-    required String sub,
-    required VoidCallback onTap,
+    required String badge,
+    String? subtitle,
+    required List<_BalanceLine> lines,
+    required String empty,
+    List<_ProgressChip> Function()? extras,
   }) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.l),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(AppRadius.l),
-            border: Border.all(color: accent.withValues(alpha: .25)),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Icon(icon, size: 18, color: accent),
-              const SizedBox(width: 6),
-              Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w800, color: _colors.textStrong))),
-            ]),
-            const SizedBox(height: 4),
-            Text(value, style: TextStyle(fontSize: 30, height: 1.05, fontWeight: FontWeight.w900, color: _colors.textStrong)),
-            const SizedBox(height: 2),
-            Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.small, height: 1.25, color: _colors.textMuted)),
-          ]),
+    const shown = 3;
+    final visible = lines.take(shown).toList();
+    final more = lines.length - visible.length;
+    final tappable = more > 0 || extras != null;
+    return InkWell(
+      onTap: tappable ? () => _openBalanceList(title: title, accent: accent, lines: lines, empty: empty, extras: extras?.call()) : null,
+      borderRadius: BorderRadius.circular(AppRadius.l),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(AppRadius.l),
+          border: Border.all(color: accent.withValues(alpha: .25)),
         ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, size: 20, color: accent),
+            const SizedBox(width: 7),
+            Expanded(child: Text(title, style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w800, color: _colors.textStrong))),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+              decoration: BoxDecoration(color: accent.withValues(alpha: .14), borderRadius: BorderRadius.circular(AppRadius.pill)),
+              child: Text(badge, style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w900, color: accent)),
+            ),
+          ]),
+          if (subtitle != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(subtitle, style: TextStyle(fontSize: AppType.small, color: _colors.textMuted))),
+          const SizedBox(height: 6),
+          if (visible.isEmpty)
+            Text(empty, style: TextStyle(fontSize: AppType.body, height: 1.3, color: _colors.textStrong))
+          else
+            for (var i = 0; i < visible.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(padding: const EdgeInsets.only(top: 2), child: Icon(visible[i].icon, size: 16, color: accent)),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      visible[i].text,
+                      style: TextStyle(
+                        fontSize: i == 0 ? AppType.bodyL : AppType.body,
+                        fontWeight: i == 0 ? FontWeight.w800 : FontWeight.w600,
+                        height: 1.3,
+                        color: _colors.textStrong,
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+          if (tappable)
+            Text(
+              more > 0 ? '+ $more autre${more > 1 ? 's' : ''} · toucher pour tout voir' : 'Toucher pour voir les chiffres de la semaine',
+              style: TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w700, color: accent),
+            ),
+        ]),
       ),
     );
   }
 
-  Future<void> _openBalanceDetails() async {
+  /// Liste complète d'une carte (et, pour les réussites, les chiffres de la semaine).
+  Future<void> _openBalanceList({
+    required String title,
+    required Color accent,
+    required List<_BalanceLine> lines,
+    required String empty,
+    List<_ProgressChip>? extras,
+  }) async {
     final navigationContext = _navigatorKey.currentContext;
     if (navigationContext == null || !mounted) return;
-    final data = _buildCoachBalance();
-    final chips = _buildProgressChips();
     await showModalBottomSheet<void>(
       context: navigationContext,
       isScrollControlled: true,
@@ -720,27 +762,61 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Ma situation en détail', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w900, color: _colors.textStrong)),
+            Text(title, style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w900, color: _colors.textStrong)),
             const SizedBox(height: 10),
-            Text('Ça va bien', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.accentText)),
-            const SizedBox(height: 4),
-            if (data.plus.isEmpty)
-              _balanceRow(const _BalanceLine(Icons.wb_sunny_outlined, 'Pas encore de point positif aujourd’hui : une première coche suffit à lancer la série.'), _colors.textMuted)
-            else
-              for (final line in data.plus) _balanceRow(line, _colors.accentIcon),
-            const SizedBox(height: 8),
-            Text('À corriger', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.goldText)),
-            const SizedBox(height: 4),
-            if (data.minus.isEmpty)
-              _balanceRow(const _BalanceLine(Icons.check_circle_outline_rounded, 'Rien à corriger : tu es dans le cadre.'), _colors.textMuted)
-            else
-              for (final line in data.minus) _balanceRow(line, _colors.goldText),
-            const SizedBox(height: 8),
-            Text('Indicateurs de la semaine', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.textMuted)),
-            const SizedBox(height: 4),
-            for (final chip in chips) _balanceRow(_BalanceLine(chip.icon, '${chip.label} : ${chip.value} · ${chip.sub}'), _colors.textMuted),
+            if (lines.isEmpty) _balanceRow(_BalanceLine(Icons.info_outline_rounded, empty), _colors.textMuted) else for (final line in lines) _balanceRow(line, accent),
+            if (extras != null && extras.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text('Chiffres de la semaine', style: TextStyle(fontSize: AppType.label, fontWeight: FontWeight.w800, color: _colors.textMuted)),
+              const SizedBox(height: 4),
+              for (final chip in extras) _balanceRow(_BalanceLine(chip.icon, '${chip.label} : ${chip.value} · ${chip.sub}'), _colors.textMuted),
+            ],
           ]),
         ),
+      ),
+    );
+  }
+
+  /// Le seul endroit de l'accueil où apparaît le bilan de la semaine : mis en avant quand il est à faire.
+  Widget _lifeReviewCard() {
+    final due = _lifeReviewDue();
+    LifeReviewEntry? last;
+    for (final r in _lifeReviews) {
+      if (last == null || r.doneAt.isAfter(last.doneAt)) last = r;
+    }
+    final subtitle = due
+        ? 'C’est l’heure : 3 minutes pour décider de ton défi de la semaine prochaine.'
+        : (last == null
+            ? 'Pas encore fait · chaque dimanche, en 3 minutes.'
+            : 'Dernier bilan le ${last.doneAt.day} ${_frMonthsLong[last.doneAt.month - 1]} · prochain dimanche.');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+        decoration: BoxDecoration(
+          color: due ? _colors.tintStrong : _colors.card,
+          borderRadius: BorderRadius.circular(AppRadius.l),
+          border: Border.all(color: due ? _colors.accentFillBorder : _colors.borderTint, width: due ? 1.6 : 1),
+        ),
+        child: Row(children: [
+          Icon(Icons.fact_check_outlined, size: 22, color: _colors.accentIcon),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Bilan de la semaine', style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w800, color: _colors.textStrong)),
+              Text(subtitle, style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textMuted)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          due
+              ? FilledButton(
+                  onPressed: _openLifeReview,
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                  child: const Text('Faire le bilan'),
+                )
+              : TextButton(onPressed: _openLifeReview, child: const Text('Ouvrir')),
+        ]),
       ),
     );
   }
@@ -771,9 +847,7 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
           const SizedBox(height: 6),
           Text('Pas encore de défi cette semaine.', style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w800, color: _colors.textStrong)),
           const SizedBox(height: 2),
-          Text('Choisis une seule priorité au bilan de la semaine : elle apparaîtra ici avec ses étapes.', style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textMuted)),
-          const SizedBox(height: 8),
-          OutlinedButton(onPressed: _openLifeReview, child: const Text('Faire le bilan')),
+          Text('Tu choisis ton défi dans le bilan de la semaine : il apparaîtra ici avec ses étapes.', style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textMuted)),
         ]),
       );
     }
@@ -847,11 +921,6 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
           Icon(Icons.trending_up_rounded, size: 20, color: _colors.accentIcon),
           const SizedBox(width: 8),
           Expanded(child: Text('Ma progression cette semaine', style: TextStyle(fontSize: AppType.bodyL, fontWeight: FontWeight.w800, color: _colors.textStrong))),
-          TextButton(
-            onPressed: _openBalanceDetails,
-            style: TextButton.styleFrom(minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 6)),
-            child: const Text('Voir le détail'),
-          ),
         ]),
         const SizedBox(height: 6),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -905,11 +974,6 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
     final data = _buildCoachBalance();
     final action = data.action;
     final goals = _balanceGoalStats();
-    final successValue = goals.total > 0 ? '${goals.onTrack}/${goals.total}' : '${data.plus.length}';
-    final successSub = goals.total > 0
-        ? 'objectifs en bonne voie'
-        : (data.plus.length > 1 ? 'points positifs' : 'point positif');
-    final vigilanceSub = data.minus.isEmpty ? 'Rien à corriger' : data.minus.first.text;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -928,65 +992,30 @@ extension _CoachBalancePart on _MaBelleSemaineAppState {
                   style: TextStyle(fontSize: AppType.micro, fontWeight: FontWeight.w900, letterSpacing: .3, color: _colors.accentStrongText),
                 ),
               ),
-              TextButton(
-                onPressed: _openLifeReview,
-                style: TextButton.styleFrom(minimumSize: const Size(0, 30), padding: const EdgeInsets.symmetric(horizontal: 8)),
-                child: Text(_lifeReviewDue() ? 'Bilan à faire' : 'Bilan'),
-              ),
             ]),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             _contractSection(),
-            if (_lifeReviewDue())
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: _colors.card,
-                    borderRadius: BorderRadius.circular(AppRadius.l),
-                    border: Border.all(color: _colors.borderTint),
-                  ),
-                  child: Row(children: [
-                    Icon(Icons.fact_check_outlined, size: 18, color: _colors.accentIcon),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'C’est l’heure du bilan de la semaine : 3 minutes pour choisir ton défi de la semaine prochaine.',
-                        style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textStrong),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: _openLifeReview,
-                      style: FilledButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 12)),
-                      child: const Text('Faire le bilan'),
-                    ),
-                  ]),
-                ),
-              ),
-            IntrinsicHeight(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _balanceTile(
-                background: _colors.tintSoft,
-                accent: _colors.accentIcon,
-                icon: Icons.check_circle_rounded,
-                title: 'Mes réussites',
-                value: successValue,
-                sub: successSub,
-                onTap: _openBalanceDetails,
-              ),
-              const SizedBox(width: 8),
-              _balanceTile(
-                background: _colors.peachBg,
-                accent: _colors.goldText,
-                icon: Icons.error_outline_rounded,
-                title: 'Points de vigilance',
-                value: '${data.minus.length}',
-                sub: vigilanceSub,
-                onTap: _openBalanceDetails,
-              ),
-            ]),
+            _lifeReviewCard(),
+            _balanceSection(
+              background: _colors.tintSoft,
+              accent: _colors.accentIcon,
+              icon: Icons.check_circle_rounded,
+              title: 'Mes réussites',
+              badge: goals.total > 0 ? '${goals.onTrack}/${goals.total}' : '${data.plus.length}',
+              subtitle: goals.total > 0 ? 'objectifs en bonne voie' : null,
+              lines: data.plus,
+              empty: 'Pas encore de point positif aujourd’hui : une première coche suffit à lancer la série.',
+              extras: _buildProgressChips,
+            ),
+            const SizedBox(height: 8),
+            _balanceSection(
+              background: _colors.peachBg,
+              accent: _colors.goldText,
+              icon: Icons.error_outline_rounded,
+              title: 'Points de vigilance',
+              badge: '${data.minus.length}',
+              lines: data.minus,
+              empty: 'Rien à corriger : tu es dans le cadre.',
             ),
             const SizedBox(height: 8),
             Container(

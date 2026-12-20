@@ -781,8 +781,23 @@ extension _NutritionPnnsPart on _MaBelleSemaineAppState {
   }
 
   /// Ligne résumée de l'accueil : le bilan du jour, avec un +1 rapide par repère quotidien.
+  /// Accueil : uniquement le Coach Nutrition et le bilan alimentaire. La saisie des portions se fait dans la vue
+  /// hebdomadaire (grille Nutrition) et dans le bilan alimentaire.
+  Widget _nutritionHomeSummaryCard() {
+    final hasHabits = _nutritionActivitiesForChecklist().isNotEmpty;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Icon(Icons.restaurant_outlined, size: 18, color: _colors.accentIcon),
+        const SizedBox(width: 6),
+        Text('NUTRITION', style: TextStyle(fontSize: AppType.micro, fontWeight: FontWeight.w900, letterSpacing: .3, color: _colors.accentStrongText)),
+      ]),
+      const SizedBox(height: 6),
+      if (hasHabits) _nutritionCoachCard(),
+      _pnnsHomeRow(),
+    ]);
+  }
+
   Widget _pnnsHomeRow() {
-    final daily = _pnnsDayRows(_clockNow);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Container(
@@ -813,22 +828,6 @@ extension _NutritionPnnsPart on _MaBelleSemaineAppState {
           ),
           const SizedBox(height: 4),
           Text(_pnnsDaySummary(), style: TextStyle(fontSize: AppType.small, height: 1.3, color: _colors.textStrong)),
-          if (daily.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final row in daily)
-                ActionChip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: Icon(Icons.add_rounded, size: 16, color: _pnnsColor(row.status)),
-                  label: Text('${row.ref.label} ${row.value}/${row.target}', style: TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w700, color: _colors.textStrong)),
-                  onPressed: () {
-                    _pnnsAdjust(row.ref.id, 1);
-                    final value = _pnnsCount(_clockNow, row.ref.id);
-                    _showFeedback('${row.ref.label} : $value/${row.target}');
-                  },
-                ),
-            ]),
-          ],
         ]),
       ),
     );
